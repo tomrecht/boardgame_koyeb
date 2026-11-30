@@ -168,6 +168,12 @@ bigger net (capacity test: width helps a little on ranking).
 
 **LAUNCHED 2026-11-30 08:40 MST** (GitHub label run 46452414841, log `distill_sum7_e3/run.log`; the
 driver commits `distill_sum7_e3/RESULT.txt` when both iterations are done, ~3 days).
+**Lost shards (2026-11-30):** GitHub shut down ~10% of the exact2 label jobs mid-run ("runner has
+received a shutdown signal"; 5 of the first 45), above distill_run's 5% tolerance, so ~100 games an
+iteration would have been played locally (~a day on the M4) and counted as a cloud failure. Fix
+(659bf45): `retry_label` reruns the lost seed blocks as small GitHub runs (4 seeds a run, 16 at a
+time) before any local fill; `REMOTE_ATTACH=<run id>` let the restarted driver collect the run already
+under way (no games lost or repeated). Offline-tested with a mocked GitHub; first real use is e3 it0.
 
 The e2 run's cand_1 SHIPPED as the sum7 net (main ce5c0f2): **vs tdlow_rank, plain, sum7,
 seeds 360M, 3,000 pairs (cloud-play run 45251987133): +0.056 (95% CI +0.005..+0.107), 50.1%
