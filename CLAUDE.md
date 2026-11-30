@@ -1035,7 +1035,12 @@ with it in mind.** Assessment and the concrete implications:
   runs `playout_requests.py` from train-features-v2: every legal move scored, the
   champion's top 3 + his played out 64x with common dice, results to
   `playouts/res/<id>.{json,md,-k.png}` (pictures by `board_png.py`, PIL only) and an
-  ISSUE in quahuru-games (GitHub notifies owner). Secret `GAMES_TOKEN` (fine-grained,
+  ISSUE in quahuru-games. **That issue sends NO email** (GAMES_TOKEN is the owner's
+  own token, and GitHub never notifies you of your own activity), so since 2026-11-29
+  the job's last step opens a link-only issue in boardgame_koyeb as
+  github-actions[bot] ("Playout result ready (quahuru-games#N)", @-mentions owner) and
+  closes it at once -- that is the email. boardgame_koyeb is PUBLIC: keep the ping to
+  the number + link, no move or position. Secret `GAMES_TOKEN` (fine-grained,
   quahuru-games only, Contents + Issues RW) set 2026-10-28. Model: release asset
   `11f363793239-distill_cand13.pt` -- update the workflow when the champion changes.
   It queues behind other cloud runs (20-job concurrency).

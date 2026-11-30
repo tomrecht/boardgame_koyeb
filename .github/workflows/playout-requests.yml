@@ -4,12 +4,17 @@
 # them out with playout_requests.py from train-features-v2 and posts the report
 # as an issue in the games repo. Needs the secret GAMES_TOKEN (fine-grained,
 # quahuru-games only: Contents + Issues read/write).
+# GAMES_TOKEN is the owner's own token, so GitHub sends the owner no email for those
+# issues (no notifications for your own activity). The last step therefore
+# opens a link-only issue here as github-actions[bot], @-mentioning the owner,
+# and closes it at once. This repo is PUBLIC: the ping carries only the issue
+# number and link, never the move or position.
 name: playout-requests
 on:
   schedule: [{ cron: '*/30 * * * *' }]
   workflow_dispatch: {}
 concurrency: { group: playout-requests, cancel-in-progress: false }
-permissions: { contents: read }
+permissions: { contents: read, issues: write }
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -29,6 +34,8 @@ jobs:
               except urllib.error.HTTPError as e:
                   if e.code == 404: return []
                   raise
+          import datetime
+          print('since=' + datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
           if not tok:
               print('pending=0'); raise SystemExit
           done = {f['name'].rsplit('.', 1)[0] for f in ls('playouts/res')}
@@ -55,3 +62,30 @@ jobs:
         env: { GAMES_TOKEN: '${{ secrets.GAMES_TOKEN }}', MODEL: 11f363793239-distill_cand13.pt,
                MODEL_sum7: 378b5935dc2a-cand_1.pt, PYTHONHASHSEED: '0' }
         run: python3 -u playout_requests.py 6
+      # Email the owner: one bot ping per result issue this run posted (also
+      # after a partial failure, so results that did post still get a ping).
+      - if: always() && steps.check.outputs.pending != '0'
+        env: { GAMES_TOKEN: '${{ secrets.GAMES_TOKEN }}', GH_TOKEN: '${{ github.token }}',
+               SINCE: '${{ steps.check.outputs.since }}', REPO: '${{ github.repository }}' }
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          def api(method, url, tok, body=None):
+              r = urllib.request.Request('https://api.github.com/' + url, method=method,
+                                         data=None if body is None else json.dumps(body).encode(),
+                                         headers={'Authorization': 'Bearer ' + tok, 'User-Agent': 'q',
+                                                  'Accept': 'application/vnd.github+json'})
+              return json.load(urllib.request.urlopen(r))
+          since = os.environ['SINCE']
+          new = [i for i in api('GET', 'repos/tomrecht/quahuru-games/issues?state=all&per_page=50&since=' + since,
+                                os.environ['GAMES_TOKEN'])
+                 if 'pull_request' not in i and i['created_at'] >= since and 'Playout' in i['title']]
+          for i in sorted(new, key=lambda i: i['number']):
+              ping = api('POST', 'repos/%s/issues' % os.environ['REPO'], os.environ['GH_TOKEN'],
+                         {'title': 'Playout result ready (quahuru-games#%d)' % i['number'],
+                          'body': '@tomrecht your playout is ready: ' + i['html_url']})
+              api('PATCH', 'repos/%s/issues/%d' % (os.environ['REPO'], ping['number']), os.environ['GH_TOKEN'],
+                  {'state': 'closed', 'state_reason': 'completed'})
+              print('pinged #%d for quahuru-games#%d' % (ping['number'], i['number']))
+          print('%d ping(s)' % len(new))
+          PY
