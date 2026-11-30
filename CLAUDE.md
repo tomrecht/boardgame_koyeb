@@ -1038,9 +1038,10 @@ with it in mind.** Assessment and the concrete implications:
   out in rounds of 64 with common dice, clearly worse moves dropped each round, until
   one rival is left and told apart from his (cap 256). The issue's TITLE and first
   line are the verdict (best / worse by X, best M / too close to call); it shows only
-  his move and the best other (more only when about as close), with an animated GIF
-  (start position, then each shown move) and a start-position still first. Results to
-  `playouts/res/<id>.{json,md}`, `<id>-{anim.gif,start.png,k.png}` (`board_png.py`,
+  his move and the best other (more only when about as close): a start-position still
+  first, then each shown move as a GIF of the pieces sliding tile by tile along the
+  game's shortest route (`board_png.animate`; ~1.3 MB each). Results to
+  `playouts/res/<id>.{json,md}`, `<id>-start.png`, `<id>-<k>.gif` (`board_png.py`,
   PIL only) and an ISSUE in quahuru-games. **Goal names followed the ORIGINAL numbering
   on sum7 until 2026-11-30** (`review_games.GOAL_AT` was hard-coded; now from
   goal_layout): issues #2-#7 were wrong and are superseded by #8-#13.
