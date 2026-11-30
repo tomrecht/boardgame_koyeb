@@ -145,7 +145,9 @@ def solve(r, model):
     import goal_layout
     return {'id': r['id'], 'mover': mover, 'notation': RG.notation(b), 'n_moves': len(quick),
             'layout': goal_layout.NAME or 'today', 'net': os.path.basename(model),
-            'playouts': N, 'arms': arms, 'sec': round(time.time() - t0)}
+            'playouts': N, 'arms': arms, 'sec': round(time.time() - t0),
+            # the start position alone, shown before the moves (owner, 2026-11-30)
+            'start_png': board_png.render(b, [])}
 
 
 def say(name):
@@ -165,8 +167,9 @@ def say(name):
     return ', '.join(out)
 
 
-def report(res, img=lambda k: '%s-%d.png' % ('ID', k)):
-    """Markdown report; img(k) is the URL of arm k's picture."""
+def report(res, img=lambda k: '%s-%s.png' % ('ID', k)):
+    """Markdown report; img(k) is the URL of arm k's picture (k = 'start': the
+    start position alone, drawn first)."""
     arms = sorted(enumerate(res['arms']), key=lambda ka: -ka[1]['mean'])
     best = max((a for a in res['arms'] if not a['yours']), key=lambda a: a['vs_yours'], default=None)
     if best is None or best['vs_yours'] - best['vs_ci'] <= 0:
@@ -176,6 +179,7 @@ def report(res, img=lambda k: '%s-%d.png' % ('ID', k)):
     lines = [verdict, '',
              '%s to move. Each move below was played to the end of the game %d times, the champion playing both sides; '
              'playout i throws the same dice for every move. ± = 95%% range.' % (res['mover'].capitalize(), res['playouts']), '']
+    lines += ['### Start position', '', '![start position](%s)' % img('start'), '']
     for rank, (k, a) in enumerate(arms, 1):
         tag = ' — **your move**' if a['yours'] else ''
         lines += ['### %d. %s%s' % (rank, say(a['name']), tag), '',
@@ -237,16 +241,17 @@ def child():
         r = _fetch({'name': rid + '.json'})
         assert _layout_of(r) == want, (rid, _layout_of(r), want)
         res = solve(r, model)
-        for k, a in enumerate(res['arms']):
-            api('PUT', 'contents/playouts/res/%s-%d.png' % (rid, k),
-                {'message': 'playout picture ' + rid, 'content': base64.b64encode(a.pop('png')).decode()})
-        md = report(res, lambda k: '%s-%d.png' % (rid, k))
+        pics = [('start', res.pop('start_png'))] + [(k, a.pop('png')) for k, a in enumerate(res['arms'])]
+        for k, png in pics:
+            api('PUT', 'contents/playouts/res/%s-%s.png' % (rid, k),
+                {'message': 'playout picture ' + rid, 'content': base64.b64encode(png).decode()})
+        md = report(res, lambda k: '%s-%s.png' % (rid, k))
         print(md, flush=True)
         for name, body in (('%s.json' % rid, json.dumps(res)), ('%s.md' % rid, md)):
             api('PUT', 'contents/playouts/res/' + name,
                 {'message': 'playout result ' + rid, 'content': base64.b64encode(body.encode()).decode()})
         page = 'https://github.com/%s/blob/main/playouts/res/%s.md' % (REPO, rid)
-        body = report(res, lambda k: 'https://github.com/%s/blob/main/playouts/res/%s-%d.png?raw=true' % (REPO, rid, k))
+        body = report(res, lambda k: 'https://github.com/%s/blob/main/playouts/res/%s-%s.png?raw=true' % (REPO, rid, k))
         tag = '' if want == 'today' else '[%s] ' % want
         api('POST', 'issues', {'title': tag + 'Playout: ' + say(next(a for a in res['arms'] if a['yours'])['name']),
                                'body': body + '\n\n[Report page with pictures](%s)' % page})
@@ -261,9 +266,10 @@ if __name__ == '__main__':
             sys.exit('request is on layout %s; run with GOAL_LAYOUT=%s' % (_layout_of(r), _layout_of(r)))
         res = solve(r, os.environ.get('MODEL', 'distill_cand13.pt'))
         base = sys.argv[3].rsplit('.', 1)[0]
+        open('%s-start.png' % base, 'wb').write(res.pop('start_png'))
         for k, a in enumerate(res['arms']):
             open('%s-%d.png' % (base, k), 'wb').write(a.pop('png'))
-        md = report(res, lambda k: '%s-%d.png' % (os.path.basename(base), k))
+        md = report(res, lambda k: '%s-%s.png' % (os.path.basename(base), k))
         open(sys.argv[3], 'w').write(md)
         print(md)
     elif len(sys.argv) > 1 and sys.argv[1] == 'child':
