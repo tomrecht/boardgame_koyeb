@@ -928,6 +928,21 @@ with it in mind.** Assessment and the concrete implications:
   other players" argument below still holds; the token is never in the bundle.
   Clone that repo to `./games_sync` (gitignored); `review_games.py` and the merge
   read it. Shipped on the code path, not driven in a browser (needs owner's token).
+- **SUM7 REVIEW vs cand_1, PLAYED OUT (2026-11-29; quahuru-games issue #21, files +
+  scripts in its `review/sum7-cand1/`).** Owner's 120 sum7 games (vs cand_7 / cand_13 /
+  tdlow_rank; none yet vs cand_1), 3,192 of his turns, `GOAL_LAYOUT=sum7`: cand_1 plays
+  his move on 1,551; quick gap >= 0.15 on 488; `quiz_best` re-solve (all legal moves,
+  21-roll check, GitHub) confirms 368; `quizroll` 32 playouts per move, common dice
+  (GitHub, 37 shards, 104 min). **Played out +0.22 +- 0.05 vs claimed +0.32; slope
+  0.92, corr +0.30** (Oct, original layout: 0.85 / +0.29). Net's move ahead in 69%
+  (by band 0.15-0.3 / 0.3-0.5 / 0.5-1 / >1: 62 / 76 / 88 / 100%), clearly ahead 45,
+  his clearly ahead 8 (~chance). Cost 0.68 pts/game played out (claimed 0.98);
+  opening +0.27, midgame +0.19 per position. Themes (played out, n): build a wall
+  +0.32 (42), numbered to goal +0.18 (66), wall not needed +0.17 (63), missed save
+  +0.27 (29), goal choice +0.34 (22), numbered exposed +0.35 (21); banked-instead
+  +0.15 (35) and midgame placement +0.08 (30) mostly claim inflation. The quiz_best
+  re-solve changed the filtered pick on 117 of 488. One issue only (owner: no
+  per-position issues/emails); per-position pages are files.
 - **MISTAKE REVIEW (`review_games.py`, train-features-v2, 2026-10-27).** scan (the
   champion's shallow search on every human turn, ~0.2 s/turn CPU) -> verify (both
   moves' exact 21-roll one-ply value, ~6 s/turn) -> report (themes, pts/game).
