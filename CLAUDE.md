@@ -961,7 +961,11 @@ with it in mind.** Assessment and the concrete implications:
   game.js `_QUIZ_MODE`: End turn calls `_quizTurnEnd` (postMessage
   `{type:'quahuru-quiz-turn', notation}` to the parent, turn NOT handed over), no
   auto-end, hints/rule tips off, no gear. The page canon()s that notation and checks
-  it as before. **When game.js changes, republish the quiz with fresh `game/` copies
+  it as before. **The reveal stays on that game board** (owner: switching to the drawn
+  boards was confusing): buttons send `{type:'quahuru-quiz-show', pos, moves}` and
+  game.js `_quizShow` reloads the position and replays the champion's / the game's /
+  the just-played move through the player's own handlers, one half a second apart.
+  **When game.js changes, republish the quiz with fresh `game/` copies
   or it drifts from the app.** Items may carry `layout` ('sum7'); the page maps their
   `G<n>` to the right tile and labels goals by it (GEO is the original numbering), and
   has a Goal layout filter. The SVG play board below is no longer used for answering
