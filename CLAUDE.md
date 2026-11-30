@@ -964,7 +964,7 @@ with it in mind.** Assessment and the concrete implications:
   it as before. **The reveal stays on that game board** (owner: switching to the drawn
   boards was confusing): buttons send `{type:'quahuru-quiz-show', pos, moves}` and
   game.js `_quizShow` reloads the position and replays the champion's / the game's /
-  the just-played move through the player's own handlers, one half a second apart.
+  the just-played move through the player's own handlers, one half-move a second.
   **When game.js changes, republish the quiz with fresh `game/` copies
   or it drifts from the app.** Items may carry `layout` ('sum7'); the page maps their
   `G<n>` to the right tile and labels goals by it (GEO is the original numbering), and
