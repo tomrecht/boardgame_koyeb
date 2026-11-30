@@ -164,7 +164,10 @@ in PLAY (close-call on the phone) but not transferable by this training. Next le
 a different teacher (deeper / rollout search, which did not help on today's layout) or a
 bigger net (capacity test: width helps a little on ranking).
 
-## NEXT ON THE WORK iMac: SCALED exact2 TEACHER, `distill_sum7_e3` (owner, 2026-11-24)
+## RUNNING ON THE WORK iMac: SCALED exact2 TEACHER, `distill_sum7_e3` (owner, 2026-11-24)
+
+**LAUNCHED 2026-11-30 08:40 MST** (GitHub label run 46452414841, log `distill_sum7_e3/run.log`; the
+driver commits `distill_sum7_e3/RESULT.txt` when both iterations are done, ~3 days).
 
 The e2 run's cand_1 SHIPPED as the sum7 net (main ce5c0f2): **vs tdlow_rank, plain, sum7,
 seeds 360M, 3,000 pairs (cloud-play run 45251987133): +0.056 (95% CI +0.005..+0.107), 50.1%
