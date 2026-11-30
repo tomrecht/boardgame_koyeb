@@ -21,6 +21,14 @@ const _DEV_CONSOLE = (function () {
     try { return new URLSearchParams(location.search).get('dev') === '1'; }
     catch (e) { return false; }
 })();
+// QUIZ MODE (?dev=1&quiz=1&pos=..., owner 2026-11-30): the Find the Move quiz page
+// hosts this game in a frame at a position. Ending the turn reports the position
+// to the hosting page (_quizTurnEnd) instead of handing over; no auto-end, no
+// hints, no rule tips, no settings gear.
+const _QUIZ_MODE = _DEV_CONSOLE && (function () {
+    try { return new URLSearchParams(location.search).get('quiz') === '1'; }
+    catch (e) { return false; }
+})();
 // GOAL LAYOUTS. SUM7 IS THE GAME'S LAYOUT SINCE 2026-11-09 (owner): goals in
 // ring order from sector 2 are 1-6-2-5-3-4, so the 4-apart partners add to 7
 // (1&6, 2&5, 3&4). The original numbering (4-2-5-3-6-1, "today" in older notes)
@@ -3242,6 +3250,10 @@ const _ALL_SETTING_KEYS = ['aiDifficulty', 'blackIsAI', 'whiteIsAI', 'boardTheme
 // from now on anyway.
 // Runs BEFORE createHintButton, so the button's first read already sees the seed.
 function _seedFirstRunDefaults() {
+    if (_QUIZ_MODE) {
+        try { localStorage.setItem('hintsEnabled', '0'); localStorage.setItem('ruleTips', '0'); } catch (e) { }
+        return;
+    }
     try {
         const seen = _ALL_SETTING_KEYS.some(k => localStorage.getItem(k) !== null);
         if (seen) return;
@@ -6192,7 +6204,12 @@ function _posPrompt() {
         const r = loadPositionNotation(pos, g);
         document.body.setAttribute('data-pos', r.ok ? 'ok' : 'error: ' + r.error);
         if (!r.ok) { flashNotice('?pos not loaded: ' + r.error, 8000); return; }
-        if (q.get('posshot') === '1') {
+        if (_QUIZ_MODE) {
+            const st = document.createElement('style');
+            st.textContent = '#settingsGear,#settingsPanel,#hintBtn{display:none!important}';
+            document.head.appendChild(st);
+            try { window.parent.postMessage({ type: 'quahuru-quiz-ready' }, '*'); } catch (e) { }
+        } else if (q.get('posshot') === '1') {
             const st = document.createElement('style');
             st.textContent = '#settingsGear,#settingsPanel,#hintBtn,#legendBtn,#flashNotice,#turnStatus{display:none!important}';
             document.head.appendChild(st);
@@ -6202,6 +6219,16 @@ function _posPrompt() {
         }
     }, 200);
 })();
+
+// Quiz mode: the player ended the turn. Report the position (notation, the dice
+// marked used) to the hosting page; the turn is NOT handed over, so the board
+// stays as played until the page moves on.
+function _quizTurnEnd(game) {
+    _dismissAdvice(game);
+    const notation = positionToNotation(game);
+    document.body.setAttribute('data-quiz-turn', notation || '');
+    try { window.parent.postMessage({ type: 'quahuru-quiz-turn', notation }, '*'); } catch (e) { }
+}
 
 function _setupPlaceOnTile(piece, tile) {
     _setupRemoveFromCurrent(piece);
@@ -9635,7 +9662,7 @@ class Game {
     // If the setting is on and both dice are used, end the turn automatically
     // (after a short beat so the last move is visible).
     maybeAutoEndTurn() {
-        if (!getAutoEndTurn() || this.gameOver) return;
+        if (_QUIZ_MODE || !getAutoEndTurn() || this.gameOver) return;
         if (!this.dice.every(d => d.used)) return;
         // Obligatory pieces are pruned in movePiece, but a piece can also leave
         // the board by being saved; a stale entry here would block the auto-end
@@ -9845,6 +9872,7 @@ switchTurn() {
         // The tutorial script owns the dice and the turn order: never roll, never
         // record, never hand over. The step's success poll advances instead.
         if (_tut.active) { _tutTurnEnd(); return; }
+        if (_QUIZ_MODE) { _quizTurnEnd(this); return; }
         _dismissAdvice(this);                 // a human ending the turn is done reading
         const justFinished = this.turn;
         const playerObj = this.players.find(p => p.name === justFinished);

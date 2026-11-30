@@ -954,6 +954,20 @@ with it in mind.** Assessment and the concrete implications:
   verify + `quiz_build.py`, which writes only NEW chunks to review/quiz/ and keeps
   review/quiz/index.json -- untracked, this iMac), then ArtifactData `set` each new
   chunk file into `positions`. Never rewrite an old chunk's items under a new id.
+  **Since 2026-11-30 the move is played IN THE REAL GAME** (owner: "identical to the
+  game"): the page carries a copy of the game (`game/`: index.html, phaser.min.js,
+  local_agent.js, game.js, assets/*.png + strategy/*) and frames
+  `game/index.html?dev=1&quiz=1&layout=<item.layout|original>&pos=<item.p>`.
+  game.js `_QUIZ_MODE`: End turn calls `_quizTurnEnd` (postMessage
+  `{type:'quahuru-quiz-turn', notation}` to the parent, turn NOT handed over), no
+  auto-end, hints/rule tips off, no gear. The page canon()s that notation and checks
+  it as before. **When game.js changes, republish the quiz with fresh `game/` copies
+  or it drifts from the app.** Items may carry `layout` ('sum7'); the page maps their
+  `G<n>` to the right tile and labels goals by it (GEO is the original numbering), and
+  has a Goal layout filter. The SVG play board below is no longer used for answering
+  (reveal boards still are). Measured headless (stub db): sum7 item, your move played
+  through game.js's own movePiece/save + End turn -> "That's the champion's move",
+  0 page errors.
   **Quiz since 2026-10-28:** owner PLAYS the move on the board (tap piece / rack
   front, tap tile; captures automatic; Bank / Block-save buttons), Check compares the
   resulting position's canonical key (`quiz_best.canon`, mirrored in the page's
