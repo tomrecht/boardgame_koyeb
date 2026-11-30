@@ -60,13 +60,15 @@ jobs:
       # sum7 exact2-teacher distillation cand_1 (distill_sum7_e2), shipped as model-e448e0a1.onnx.
       - if: steps.check.outputs.pending != '0'
         env: { GAMES_TOKEN: '${{ secrets.GAMES_TOKEN }}', MODEL: 11f363793239-distill_cand13.pt,
-               MODEL_sum7: 378b5935dc2a-cand_1.pt, PYTHONHASHSEED: '0' }
+               MODEL_sum7: 378b5935dc2a-cand_1.pt, PYTHONHASHSEED: '0',
+               ISSUES_OUT: '${{ runner.temp }}/issues.txt' }
         run: python3 -u playout_requests.py 6
       # Email the owner: one bot ping per result issue this run posted (also
       # after a partial failure, so results that did post still get a ping).
       - if: always() && steps.check.outputs.pending != '0'
         env: { GAMES_TOKEN: '${{ secrets.GAMES_TOKEN }}', GH_TOKEN: '${{ github.token }}',
-               SINCE: '${{ steps.check.outputs.since }}', REPO: '${{ github.repository }}' }
+               SINCE: '${{ steps.check.outputs.since }}', REPO: '${{ github.repository }}',
+               ISSUES_OUT: '${{ runner.temp }}/issues.txt' }
         run: |
           python3 - <<'PY'
           import json, os, urllib.request
@@ -76,10 +78,22 @@ jobs:
                                          headers={'Authorization': 'Bearer ' + tok, 'User-Agent': 'q',
                                                   'Accept': 'application/vnd.github+json'})
               return json.load(urllib.request.urlopen(r))
+          # The issues playout_requests.py opened (it writes them to ISSUES_OUT),
+          # plus any the listing finds; the listing alone missed one created
+          # seconds before it ran (#13, 2026-11-30).
+          new = {}
+          try:
+              for line in open(os.environ['ISSUES_OUT']):
+                  n, url = line.split()
+                  new[int(n)] = {'number': int(n), 'html_url': url}
+          except FileNotFoundError:
+              pass
           since = os.environ['SINCE']
-          new = [i for i in api('GET', 'repos/tomrecht/quahuru-games/issues?state=all&per_page=50&since=' + since,
-                                os.environ['GAMES_TOKEN'])
-                 if 'pull_request' not in i and i['created_at'] >= since and 'Playout' in i['title']]
+          for i in api('GET', 'repos/tomrecht/quahuru-games/issues?state=all&per_page=50&since=' + since,
+                       os.environ['GAMES_TOKEN']):
+              if 'pull_request' not in i and i['created_at'] >= since and 'Playout' in i['title']:
+                  new.setdefault(i['number'], i)
+          new = list(new.values())
           for i in sorted(new, key=lambda i: i['number']):
               ping = api('POST', 'repos/%s/issues' % os.environ['REPO'], os.environ['GH_TOKEN'],
                          {'title': 'Playout result ready (quahuru-games#%d)' % i['number'],

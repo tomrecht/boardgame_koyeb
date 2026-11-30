@@ -1032,14 +1032,25 @@ with it in mind.** Assessment and the concrete implications:
   (getGameState format) go to quahuru-games `playouts/req/<id>.json` (queue in
   localStorage `playoutQueue`, retried on load/online). Workflow
   `.github/workflows/playout-requests.yml` (every 30 min; 2 API calls when idle)
-  runs `playout_requests.py` from train-features-v2: every legal move scored, the
-  champion's top 3 + his played out 64x with common dice, results to
-  `playouts/res/<id>.{json,md,-k.png}` (pictures by `board_png.py`, PIL only) and an
-  ISSUE in quahuru-games. **That issue sends NO email** (GAMES_TOKEN is the owner's
+  runs `playout_requests.py` from train-features-v2. **Purpose (owner, 2026-11-30):
+  "was my move right, and if not, what was the best move?"** So: quick look at every
+  legal move -> 21-roll check on the quick top 10 -> that check's top 4 + his played
+  out in rounds of 64 with common dice, clearly worse moves dropped each round, until
+  one rival is left and told apart from his (cap 256). The issue's TITLE and first
+  line are the verdict (best / worse by X, best M / too close to call); it shows only
+  his move and the best other (more only when about as close), with an animated GIF
+  (start position, then each shown move) and a start-position still first. Results to
+  `playouts/res/<id>.{json,md}`, `<id>-{anim.gif,start.png,k.png}` (`board_png.py`,
+  PIL only) and an ISSUE in quahuru-games. **Goal names followed the ORIGINAL numbering
+  on sum7 until 2026-11-30** (`review_games.GOAL_AT` was hard-coded; now from
+  goal_layout): issues #2-#7 were wrong and are superseded by #8-#13.
+  **That issue sends NO email** (GAMES_TOKEN is the owner's
   own token, and GitHub never notifies you of your own activity), so since 2026-11-29
   the job's last step opens a link-only issue in boardgame_koyeb as
   github-actions[bot] ("Playout result ready (quahuru-games#N)", @-mentions owner) and
-  closes it at once -- that is the email. boardgame_koyeb is PUBLIC: keep the ping to
+  closes it at once -- that is the email. It reads the issues the script opened from
+  `$ISSUES_OUT` (listing issues alone missed one created seconds earlier).
+  boardgame_koyeb is PUBLIC: keep the ping to
   the number + link, no move or position. Secret `GAMES_TOKEN` (fine-grained,
   quahuru-games only, Contents + Issues RW) set 2026-10-28. Model: release asset
   `11f363793239-distill_cand13.pt` -- update the workflow when the champion changes.
@@ -1047,8 +1058,8 @@ with it in mind.** Assessment and the concrete implications:
   **Other goal layouts (2026-11-07):** a request made on sum7 / B carries `layout`
   and is played out on that layout with its own net -- the parent runs one child per
   layout under `GOAL_LAYOUT` with `MODEL_<layout>` (else `MODEL`); board pictures
-  carry the layout's numbers. sum7 = release asset `0ceeb450c0a3-cand_13.pt` (checked
-  = shipped model-dffd8d8f.onnx, 6e-8); B plays cand13. Issue titles start `[sum7]`.
+  carry the layout's numbers. sum7 = `MODEL_sum7` in the workflow (the shipped sum7
+  net's release asset; cand_1 since 2026-11-24); B plays cand13. Issue titles start `[sum7]`.
   A new layout net = add its asset + `MODEL_<name>` to the workflow.
 
 - **A PIECE'S PHONE TAP TARGET NO LONGER REACHES INTO THE NEXT RING (owner,
