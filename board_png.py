@@ -213,3 +213,28 @@ def _dice(d, board):
         for px, py in PIPS.get(n, []):
             cx, cy, r = x0 + s / 2 + px * s * 0.27, y + s / 2 + py * s * 0.27, s * 0.085
             d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=pip)
+
+
+def gif(frames):
+    """Animated GIF of stills, each with a caption band below the board (owner,
+    2026-11-30: all moves in one picture). frames = [(png bytes, caption, colour,
+    ms)]; loops forever."""
+    out = []
+    for png, cap, col, _ in frames:
+        im = Image.open(io.BytesIO(png)).convert('RGB')
+        w, h = im.size
+        band = int(h * 0.085)
+        fr = Image.new('RGB', (w, h + band), C['ground'])
+        fr.paste(im, (0, 0))
+        d = ImageDraw.Draw(fr)
+        px = band * 0.42
+        f = _font(px)
+        while px > 10 and d.textlength(cap, font=f) > w * 0.94:
+            px -= 1
+            f = _font(px)
+        d.text((w / 2, h + band / 2), cap, fill=col, font=f, anchor='mm')
+        out.append(fr.quantize(colors=128))
+    buf = io.BytesIO()
+    out[0].save(buf, 'GIF', save_all=True, append_images=out[1:],
+                duration=[ms for *_, ms in frames], loop=0, optimize=True)
+    return buf.getvalue()
