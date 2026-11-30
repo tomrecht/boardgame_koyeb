@@ -203,30 +203,26 @@ def solve(r, model):
         a.pop('live')
     import board_png
     for a in shown:
-        a['png'] = board_png.render(b, a['moves'], '#7b4fe0' if a['yours'] else '#2b8a48')
+        # one GIF per shown move: the pieces slide along their routes (owner, 2026-11-30)
+        col = '#7b4fe0' if a['yours'] else '#2b8a48'
+        cap = ('Your move: ' if a['yours'] else 'Best other: ' if a is best else 'Also close: ') + say(a['name'])
+        if a['pair']:
+            import ast
+            a['png'] = board_png.animate(b, list(ast.literal_eval(a['pair'])), col, cap)
+        else:   # owner's move not among the legal pairs: a still with arrows
+            a['png'] = board_png.still_gif(board_png.render(b, a['moves'], col), cap, col)
     import goal_layout
     return {'id': r['id'], 'mover': mover, 'notation': RG.notation(b), 'n_moves': len(quick),
             'layout': goal_layout.NAME or 'today', 'net': os.path.basename(model),
             'arms': arms, 'verdict': verdict, 'sec': round(time.time() - t0),
             # the start position alone, shown before the moves (owner, 2026-11-30)
-            'start_png': board_png.render(b, []),
-            'anim': _anim(b, mover, [a for a in arms if a['shown']], board_png)}
-
-
-def _anim(b, mover, arms, board_png):
-    """One GIF: the start position, then each move by playout result, captioned."""
-    d = [int(x.number) for x in b.dice]
-    frames = [(board_png.render(b, []), 'Start: %s to move, roll %d-%d' % (mover.capitalize(), d[0], d[1]),
-               '#28313b', 2500)]
-    for rank, a in enumerate(sorted(arms, key=lambda a: -a['mean']), 1):
-        frames.append((a['png'], '%d. %s%s · avg margin %+.2f' % (rank, say(a['name']), ' (yours)' if a['yours'] else '', a['mean']),
-                       '#7b4fe0' if a['yours'] else '#2b8a48', 3000))
-    return board_png.gif(frames)
+            'start_png': board_png.render(b, [])}
 
 
 def pic(rid, k):
-    """File name of a result picture: k = 'anim' (the GIF), 'start' or arm index."""
-    return '%s-%s.%s' % (rid, k, 'gif' if k == 'anim' else 'png')
+    """File name of a result picture: k = 'start' (the start position, PNG) or an
+    arm index (that move animated, GIF)."""
+    return '%s-%s.%s' % (rid, k, 'png' if k == 'start' else 'gif')
 
 
 def say(name):
@@ -249,7 +245,8 @@ def say(name):
 def report(res, img=lambda k: pic('ID', k)):
     """Markdown report: the verdict, then the GIF and stills of the SHOWN moves
     (owner's and the best other; more only when about as close). img(k) is the
-    URL of arm k's picture ('start' = start position alone, 'anim' = the GIF)."""
+    URL of arm k's picture ('start' = start position alone; an arm's is a GIF of
+    the move played on the board)."""
     arms = sorted([(k, a) for k, a in enumerate(res['arms']) if a.get('shown', True)], key=lambda ka: -ka[1]['mean'])
     n_all = len(res['arms'])
     lines = [res['verdict']['text'], '',
@@ -257,7 +254,6 @@ def report(res, img=lambda k: pic('ID', k)):
              'to the end of the game by the champion for both sides, playout i throwing the same dice for every move, '
              'clearly worse moves dropped after each round. ± = 95%% range.'
              % (res['mover'].capitalize(), min(QUICK_K, res['n_moves']), res['n_moves'], n_all - 1), '',
-             '![start position, then each move](%s)' % img('anim'), '',
              '### Start position', '', '![start position](%s)' % img('start'), '']
     for rank, (k, a) in enumerate(arms, 1):
         tag = ' — **your move**' if a['yours'] else ''
@@ -334,7 +330,7 @@ def child():
         r = _fetch({'name': rid + '.json'})
         assert _layout_of(r) == want, (rid, _layout_of(r), want)
         res = solve(r, model)
-        pics = [('anim', res.pop('anim')), ('start', res.pop('start_png'))] + \
+        pics = [('start', res.pop('start_png'))] + \
                [(k, a.pop('png')) for k, a in enumerate(res['arms']) if 'png' in a]
         for k, data in pics:
             api('PUT', 'contents/playouts/res/' + pic(rid, k),
@@ -365,7 +361,6 @@ if __name__ == '__main__':
             sys.exit('request is on layout %s; run with GOAL_LAYOUT=%s' % (_layout_of(r), _layout_of(r)))
         res = solve(r, os.environ.get('MODEL', 'distill_cand13.pt'))
         base = sys.argv[3].rsplit('.', 1)[0]
-        open(pic(base, 'anim'), 'wb').write(res.pop('anim'))
         open(pic(base, 'start'), 'wb').write(res.pop('start_png'))
         for k, a in enumerate(res['arms']):
             if 'png' in a:

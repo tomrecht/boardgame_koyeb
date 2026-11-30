@@ -215,13 +215,121 @@ def _dice(d, board):
             d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=pip)
 
 
-def gif(frames):
-    """Animated GIF of stills, each with a caption band below the board (owner,
-    2026-11-30: all moves in one picture). frames = [(png bytes, caption, colour,
-    ms)]; loops forever."""
+# ---------------------------------------------------------------- animation
+# One GIF per move pair: the pieces slide tile by tile along the game's own
+# shortest route (owner, 2026-11-30: "showing the pieces actually moving").
+
+def _positions(board, hide=None):
+    """{piece: (x, y, r)} in world coordinates, laid out per tile as render() does."""
+    by = {}
+    for p in board.pieces:
+        if p.tile is not None and p is not hide:
+            by.setdefault(_loc(board, p.tile), []).append(p)
+    out = {}
+    for loc, ps in by.items():
+        t = TILE.get(loc)
+        if not t:
+            continue
+        ps.sort(key=lambda p: ('W' if p.player == 'white' else 'B') + (str(p.number) if p.number <= 6 else 'x'))
+        for p, xyr in zip(ps, _layout(t, len(ps))):
+            out[p] = xyr
+    return out
+
+
+def _side_lab(p):
+    return ('W' if p.player == 'white' else 'B'), (str(p.number) if p.number <= 6 else 'x')
+
+
+def _scene(board, hide=None, floating=None, colour='#2b8a48'):
+    """The board with `hide` left out and `floating` = (x, y, piece) drawn ringed."""
+    size = int(W * SCALE * SS)
+    img = Image.new('RGB', (size, size), C['ground'])
+    d = ImageDraw.Draw(img)
+    lw = max(1, int(1.3 * SCALE * SS))
+    for t in GEO['tiles']:
+        if t['type'] == 'home':
+            (x0, y0), (x1, y1) = _xy(CX - t['r1'], CY - t['r1']), _xy(CX + t['r1'], CY + t['r1'])
+            d.ellipse([x0, y0, x1, y1], fill=C['home'], outline=C['line'], width=lw)
+            continue
+        d.polygon(_sector(t), fill=C['goal'] if t['type'] == 'save' else C['tile'], outline=C['line'], width=lw)
+        if t['type'] == 'save':
+            x, y = _xy(*_pt(t['r1'] + 32, (t['a0'] + t['a1']) / 2))
+            d.text((x, y), str(_LABEL.get(t['loc'], t['number'])), fill=C['ink'], font=_font(38 * SCALE * SS), anchor='mm')
+    for p, (x, y, r) in _positions(board, hide).items():
+        _piece(d, x, y, r, *_side_lab(p))
+    if floating:
+        x, y, p = floating
+        _piece(d, x, y, 27, *_side_lab(p), edge=colour)
+    _dice(d, board)
+    return img.resize((size // SS, size // SS), Image.LANCZOS)
+
+
+def _centre_of(board, t):
+    return _centre(TILE[_loc(board, t)])
+
+
+def _route(board, piece, dest):
+    """Tiles from the piece's tile (home for a rack piece) to dest by the game's
+    shortest-route rule: no walls, no home or goal along the way."""
+    from collections import deque
+    start = piece.tile or board.home_tile
+    prev, q = {start: None}, deque([start])
+    while q:
+        t = q.popleft()
+        if t is dest:
+            break
+        for n in t.neighbors:
+            if n in prev:
+                continue
+            if n is not dest and (n.type in ('nogo', 'home', 'save') or n.is_blocked(piece.player)):
+                continue
+            prev[n] = t
+            q.append(n)
+    if dest not in prev:
+        return [start, dest]
+    path, t = [], dest
+    while t is not None:
+        path.append(t)
+        t = prev[t]
+    return path[::-1]
+
+
+def animate(board, pair, colour='#2b8a48', caption='', step_ms=70, sub=4):
+    """GIF of `pair` (a list of engine moves) played from `board`, which is not
+    changed: start (held), each piece sliding along its route (sub frames per
+    tile), a banked / block-saved piece lifting off its goal, the end (held)."""
+    import copy
+    b = copy.deepcopy(board)
+    frames = [(_scene(b), caption, colour, 1200)]
+    for m in pair:
+        if m in ((0, 0, 0), (1, 1, 1)):
+            continue
+        pid, dest, roll = m
+        p = b.piece_lookup.get(tuple(pid))
+        if p is None:
+            continue
+        x0, y0, _ = _positions(b).get(p) or (CX, CY, 25)
+        if dest in ('save', 0):
+            t = TILE[_loc(b, p.tile)]
+            pts = [(x0, y0), _pt(t['r1'] + 70, (t['a0'] + t['a1']) / 2)]
+        else:
+            path = _route(b, p, b.get_tile(*dest))
+            pts = [(x0, y0)] + [_centre_of(b, t) for t in path[1:]]
+        for (ax, ay), (bx, by_) in zip(pts, pts[1:]):
+            for i in range(1, sub + 1):
+                f = i / sub
+                frames.append((_scene(b, hide=p, floating=(ax + (bx - ax) * f, ay + (by_ - ay) * f, p), colour=colour),
+                               caption, colour, step_ms))
+        b.apply_move(tuple(m) if not isinstance(m, tuple) else m, switch_turn=False)
+        frames.append((_scene(b), caption, colour, 600))
+    frames[-1] = frames[-1][:3] + (2000,)
+    return _gif_images(frames)
+
+
+def _gif_images(frames, width=600):
+    """frames = [(PIL image, caption, colour, ms)] -> GIF bytes, caption band below."""
     out = []
-    for png, cap, col, _ in frames:
-        im = Image.open(io.BytesIO(png)).convert('RGB')
+    for im, cap, col, _ in frames:
         w, h = im.size
         band = int(h * 0.085)
         fr = Image.new('RGB', (w, h + band), C['ground'])
@@ -233,8 +341,15 @@ def gif(frames):
             px -= 1
             f = _font(px)
         d.text((w / 2, h + band / 2), cap, fill=col, font=f, anchor='mm')
-        out.append(fr.quantize(colors=128))
+        if width and w != width:
+            fr = fr.resize((width, int((h + band) * width / w)), Image.LANCZOS)
+        out.append(fr.quantize(colors=96))
     buf = io.BytesIO()
     out[0].save(buf, 'GIF', save_all=True, append_images=out[1:],
                 duration=[ms for *_, ms in frames], loop=0, optimize=True)
     return buf.getvalue()
+
+
+def still_gif(png, caption, colour):
+    """A single-frame GIF of a render() still, captioned like animate()'s."""
+    return _gif_images([(Image.open(io.BytesIO(png)).convert('RGB'), caption, colour, 1000)])
