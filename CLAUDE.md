@@ -870,6 +870,11 @@ with it in mind.** Assessment and the concrete implications:
   `eg_rescore.js`, `eg_judge.js`, `eg_latency.js`, `die_uses.js`; positions come
   from train-features-v2's `endgame_dump.py` (GOAL_LAYOUT per layout).
 
+- **THE ORIGINAL LAYOUT IS ABANDONED (owner, 2026-11-30: "we won't go back to
+  that").** New analysis, quizzes and reports are sum7 only; the Find the Move quiz
+  shows sum7 positions only once they are loaded (the original-layout items are
+  hidden, not deleted). Original-layout code paths stay, but nothing new is built
+  for them.
 - **SUM7 IS THE GAME'S GOAL LAYOUT (owner, 2026-11-09; LIVE on main since 2026-11-09).** Goals in
   ring order from sector 2 read 1-6-2-5-3-4, so 4-apart partners add to 7 (1&6,
   2&5, 3&4). Why: train-features-v2's layout comparison (most even seals, all else
