@@ -256,7 +256,11 @@ def theme(diff, stage):
     return 'Piece placement (%s)' % stage
 
 
-GOAL_AT = {(7, 2): 4, (7, 4): 2, (7, 6): 5, (7, 8): 3, (7, 10): 6, (7, 12): 1}
+# Goal number at each ring-7 goal tile, under GOAL_LAYOUT (today's numbering when
+# unset). It was hard-coded to today's, so on sum7 every move name and playout /
+# quiz arrow named the wrong goal (owner, 2026-11-30: "G1" was goal 4).
+import goal_layout as _gl
+GOAL_AT = {(7, s): n for s, n in zip(_gl.GOAL_SECTORS, _gl.NUMBERS or _gl.TODAY)}
 
 
 def _where(dest):
