@@ -84,8 +84,8 @@ jobs:
           new = {}
           try:
               for line in open(os.environ['ISSUES_OUT']):
-                  n, url = line.split()
-                  new[int(n)] = {'number': int(n), 'html_url': url}
+                  f = line.split()          # number, issue URL[, report page URL]
+                  new[int(f[0])] = {'number': int(f[0]), 'html_url': f[1], 'page': f[2] if len(f) > 2 else None}
           except FileNotFoundError:
               pass
           since = os.environ['SINCE']
@@ -97,7 +97,8 @@ jobs:
           for i in sorted(new, key=lambda i: i['number']):
               ping = api('POST', 'repos/%s/issues' % os.environ['REPO'], os.environ['GH_TOKEN'],
                          {'title': 'Playout result ready (quahuru-games#%d)' % i['number'],
-                          'body': '@tomrecht your playout is ready: ' + i['html_url']})
+                          'body': '@tomrecht your playout is ready: ' + (i.get('page') or i['html_url'])
+                                  + ('\n\n(issue: %s)' % i['html_url'] if i.get('page') else '')})
               api('PATCH', 'repos/%s/issues/%d' % (os.environ['REPO'], ping['number']), os.environ['GH_TOKEN'],
                   {'state': 'closed', 'state_reason': 'completed'})
               print('pinged #%d for quahuru-games#%d' % (ping['number'], i['number']))
