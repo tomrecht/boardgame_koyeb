@@ -872,8 +872,11 @@ with it in mind.** Assessment and the concrete implications:
 
 - **THE ORIGINAL LAYOUT IS ABANDONED (owner, 2026-11-30: "we won't go back to
   that").** New analysis, quizzes and reports are sum7 only; the Find the Move quiz
-  shows sum7 positions only once they are loaded (the original-layout items are
-  hidden, not deleted). Original-layout code paths stay, but nothing new is built
+  is sum7-only since 2026-11-30 (version 11): 368 sum7 items in db chunks
+  c20261129_11 / _12 (cand_1, all-moves re-solve, 32 playouts each); the page skips
+  every item without `layout: 'sum7'` at load (the 2,606 original-layout items and
+  their progress stay in the db) and has no layout filter. Checked headless on the
+  real chunks: 368 in play, champion's move replayed in the game = `kb` on 7/7. Original-layout code paths stay, but nothing new is built
   for them.
 - **SUM7 IS THE GAME'S GOAL LAYOUT (owner, 2026-11-09; LIVE on main since 2026-11-09).** Goals in
   ring order from sector 2 read 1-6-2-5-3-4, so 4-apart partners add to 7 (1&6,
