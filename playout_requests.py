@@ -344,12 +344,12 @@ def child():
         body = report(res, lambda k: 'https://github.com/%s/blob/main/playouts/res/%s?raw=true' % (REPO, pic(rid, k)))
         tag = '' if want == 'today' else '[%s] ' % want
         iss = api('POST', 'issues', {'title': tag + title(res),
-                                     'body': body + '\n\n[Report page with pictures](%s)' % page})
+                                     'body': '**[Open the report page](%s)**\n\n' % page + body})
         # The workflow's bot ping reads this list (listing issues right after
         # creating one can miss it: #13 got no ping on 2026-11-30).
         if os.environ.get('ISSUES_OUT') and iss:
             with open(os.environ['ISSUES_OUT'], 'a') as f:
-                f.write('%d %s\n' % (iss['number'], iss['html_url']))
+                f.write('%d %s %s\n' % (iss['number'], iss['html_url'], page))
 
 
 if __name__ == '__main__':
