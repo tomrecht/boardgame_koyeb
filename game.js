@@ -6229,6 +6229,55 @@ function _quizTurnEnd(game) {
     document.body.setAttribute('data-quiz-turn', notation || '');
     try { window.parent.postMessage({ type: 'quahuru-quiz-turn', notation }, '*'); } catch (e) { }
 }
+// Quiz reveal: the page asks the board to show a move -- {type:'quahuru-quiz-show',
+// pos, moves}: reload `pos`, then play `moves` ([[from, to, piece]]: to '' = bank,
+// 'B' = block-save that opponent piece; piece = number or 'x'; from 'H' with none
+// there = the front rack piece) one a second, through the same handlers a player
+// uses, so it looks like the game. A newer request cancels an unfinished one.
+let _quizShowGen = 0;
+function _quizShow(pos, moves) {
+    const g = _currentGame();
+    if (!g) return;
+    const gen = ++_quizShowGen;
+    _clearSelection(g);
+    const r = loadPositionNotation(pos, g);
+    document.body.setAttribute('data-quiz-show', r.ok ? 'loaded' : 'error: ' + r.error);
+    if (!r.ok) return;
+    let i = 0;
+    const step = () => {
+        if (gen !== _quizShowGen) return;
+        if (i >= moves.length) { document.body.setAttribute('data-quiz-show', 'done'); return; }
+        try { _quizApply(g, moves[i++]); } catch (e) { console.warn('quiz show', e); }
+        setTimeout(step, 1000);
+    };
+    setTimeout(step, 700);
+}
+function _quizApply(g, mv) {
+    const [from, to, lab] = mv, side = g.turn, opp = side === 'white' ? 'black' : 'white';
+    const ptr = { rightButtonDown: () => false, event: {} };
+    const is = (p, colour) => p.player === colour && (lab === 'x' ? p.number > 6 : String(p.number) === String(lab));
+    if (to === 'B') {
+        const t = _posTileFor(g, from), p = g.pieces.find(q => is(q, opp) && q.currentTile === t);
+        if (p) p.handleDoubleClick();
+        return;
+    }
+    let p = null;
+    if (from === 'H') {
+        p = g.pieces.find(q => is(q, side) && q.currentTile && q.currentTile.type === 'home' && !q.rack);
+        if (!p) { const rack = _tutRack(g, side, 'unentered'); p = rack && rack.pieces[0]; }
+    } else {
+        const t = _posTileFor(g, from);
+        p = g.pieces.find(q => is(q, side) && q.currentTile === t);
+    }
+    if (!p) return;
+    p.handleClick(ptr);
+    if (to === '') p.save();
+    else g.movePiece(p, _posTileFor(g, to));
+}
+if (_QUIZ_MODE) window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (d && d.type === 'quahuru-quiz-show' && e.source === window.parent) _quizShow(d.pos, d.moves || []);
+});
 
 function _setupPlaceOnTile(piece, tile) {
     _setupRemoveFromCurrent(piece);
