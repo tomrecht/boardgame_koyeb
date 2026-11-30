@@ -32,7 +32,7 @@ Knobs (env; defaults are a first guess):
     GOAL_LAYOUT (goal_layout.py)   train on another goal numbering; passed on
               to every step, local and GitHub. Start pool relabelled.
 """
-import json, math, os, shlex, subprocess, sys
+import json, math, os, shlex, subprocess, sys, time
 
 D = os.environ.get('DISTILL_DIR', 'distill')
 PY = sys.executable
@@ -72,6 +72,48 @@ def run(cmd, env_extra, log):
         sys.exit(f'step failed (exit {rc}); see {log}')
 
 
+def retry_label(ckpts, n, seed_base, out, env, per=4, par=16):
+    """Re-run the label games lost with their shards (GitHub shuts a runner down
+    now and then and the whole shard's games go: ~10% of exact2 shards on
+    2026-11-30) as small GitHub runs, `per` seeds a shard, `par` at a time, and
+    append what comes back to `out`. Returns the games still missing; the local
+    run plays those. A local exact2 game is ~1.4 core-h on the M4, so 100 lost
+    games would cost ~a day here against ~2.5 h on GitHub."""
+    from concurrent.futures import ThreadPoolExecutor
+    from remote_play import remote_play, _salvage
+    have = {r['seed'] for r in _salvage('label', out) if r.get('kind') == 'game'}
+    lost = [seed_base + k for k in range(n) if seed_base + k not in have]
+    blocks = []
+    for s in lost:                               # contiguous runs of seeds, at most `per` long
+        if blocks and s == blocks[-1][-1] + 1 and len(blocks[-1]) < per:
+            blocks[-1].append(s)
+        else:
+            blocks.append([s])
+    print(f'[remote] retrying {len(lost)} lost game(s) on GitHub in {len(blocks)} run(s)', flush=True)
+
+    def one(i):
+        b = blocks[i]
+        time.sleep(10 * (i % par))               # stagger the dispatches
+        tmp = f'{out}.retry{i}'
+        try:
+            remote_play('label', ckpts, len(b), b[0], tmp, env=env, shards=1)
+        except Exception as e:
+            print(f'[remote] retry {i} (seeds {b[0]}..{b[-1]}) failed: {e!r}', flush=True)
+        return tmp
+
+    with ThreadPoolExecutor(par) as ex:
+        tmps = list(ex.map(one, range(len(blocks))))
+    with open(out, 'ab') as fo:                  # gzip members concatenate into valid gzip
+        for t in tmps:
+            if os.path.exists(t):
+                fo.write(open(t, 'rb').read())
+                os.remove(t)
+    have = {r['seed'] for r in _salvage('label', out) if r.get('kind') == 'game'}
+    miss = sum(seed_base + k not in have for k in range(n))
+    print(f'[remote] after retries: {miss} game(s) missing', flush=True)
+    return miss
+
+
 def try_remote(st, save, mode, ckpts, n, seed_base, out, env=None):
     """Play a step on GitHub (REMOTE=1). True = the cloud finished it. False =
     the local script must run, and it resumes from whatever landed in `out`
@@ -83,9 +125,14 @@ def try_remote(st, save, mode, ckpts, n, seed_base, out, env=None):
     if os.path.exists(out):
         print(f'[remote] {out} exists from an earlier attempt; finishing it locally', flush=True)
         return False
+    # REMOTE_ATTACH=<run id>: a restarted driver collects the label run it had
+    # already launched instead of dispatching a new one (used once, then dropped).
+    attach = E.pop('REMOTE_ATTACH', None) if mode == 'label' else None
     try:
         from remote_play import remote_play
-        miss = remote_play(mode, ckpts, n, seed_base, out, env=env)
+        miss = remote_play(mode, ckpts, n, seed_base, out, env=env, attach=attach)
+        if miss and mode == 'label' and E.get('REMOTE_RETRY', '1') != '0':
+            miss = retry_label(ckpts, n, seed_base, out, env)
     except Exception as e:                       # incl. RemoteError, network, gh missing
         print(f'[remote] FAILED: {e!r}; running this step locally', flush=True)
         miss = None

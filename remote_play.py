@@ -116,20 +116,25 @@ def _missing(mode, recs, n, seed_base):
     return sum((seed_base + k, w) not in have for k in range(n) for w in (True, False))
 
 
-def remote_play(mode, ckpts, n, seed_base, out, env=None, shards=None):
+def remote_play(mode, ckpts, n, seed_base, out, env=None, shards=None, attach=None):
     """Play on GitHub and write every COMPLETE record to `out` (fresh file).
     Returns the number of games still missing (0 = done). Raises RemoteError if
     the cloud could not be used at all. Either way the caller can run the local
-    script on `out`: it resumes by seed and plays only what is missing."""
+    script on `out`: it resumes by seed and plays only what is missing.
+    attach = an existing run id to wait on and collect instead of dispatching
+    (a restarted driver picking up the run it had already launched)."""
     shards = shards or SHARDS
     spec = {'mode': mode, 'ckpts': [upload(c) for c in ckpts], 'n': int(n),
             'shards': min(int(shards), int(n)), 'seed_base': int(seed_base), 'env': env or {}}
-    ref = _ref()
     t0 = time.time()
-    r = _gh('workflow', 'run', WORKFLOW, '--ref', 'main', '-f', f'ref={ref}',
-            '-f', 'spec=' + json.dumps(spec), retries=3)
-    m = re.search(r'/runs/(\d+)', r.stdout + r.stderr)
-    run_id = m.group(1) if m else None
+    if attach:
+        run_id = str(attach)
+    else:
+        ref = _ref()
+        r = _gh('workflow', 'run', WORKFLOW, '--ref', 'main', '-f', f'ref={ref}',
+                '-f', 'spec=' + json.dumps(spec), retries=3)
+        m = re.search(r'/runs/(\d+)', r.stdout + r.stderr)
+        run_id = m.group(1) if m else None
     while run_id is None:                              # older gh prints no URL: find the run
         if time.time() - t0 > 300:
             raise RemoteError('dispatched, but the run never appeared')
