@@ -72,7 +72,7 @@ def run(cmd, env_extra, log):
         sys.exit(f'step failed (exit {rc}); see {log}')
 
 
-def retry_label(ckpts, n, seed_base, out, env, per=4, par=16):
+def retry_label(ckpts, n, seed_base, out, env, per=4, par=8):   # 16 pollers hit the 5,000/h API limit
     """Re-run the label games lost with their shards (GitHub shuts a runner down
     now and then and the whole shard's games go: ~10% of exact2 shards on
     2026-11-30) as small GitHub runs, `per` seeds a shard, `par` at a time, and

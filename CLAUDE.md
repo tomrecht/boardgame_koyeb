@@ -179,7 +179,10 @@ driver fell back to local after 268 of 1,000 it0 games were lost (~27%, worse th
 suggested). Local played 90 in 20 h (~12.5 min/game on 8 workers), so it was stopped; the label file
 was rewritten from its complete records (backup `labels_0.bak_20261202.jsonl.gz`) and
 `distill_sum7_e3/retry0.sh` replays the 169 still missing on GitHub (43 one-shard runs), then
-execs run.sh, which finds the file, plays any remainder locally and trains.
+execs run.sh, which finds the file, plays any remainder locally and trains. **Second snag (same day):** 16
+parallel pollers exceeded GitHub's 5,000/h API limit, so retry_label abandoned runs still playing
+(reported their games missing). Default par is now 8; `distill_sum7_e3/collect0.py` collects the
+abandoned runs by attach once finished, replays the rest, then run.sh resumes.
 
 The e2 run's cand_1 SHIPPED as the sum7 net (main ce5c0f2): **vs tdlow_rank, plain, sum7,
 seeds 360M, 3,000 pairs (cloud-play run 45251987133): +0.056 (95% CI +0.005..+0.107), 50.1%
