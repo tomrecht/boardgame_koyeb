@@ -174,6 +174,12 @@ iteration would have been played locally (~a day on the M4) and counted as a clo
 (659bf45): `retry_label` reruns the lost seed blocks as small GitHub runs (4 seeds a run, 16 at a
 time) before any local fill; `REMOTE_ATTACH=<run id>` let the restarted driver collect the run already
 under way (no games lost or repeated). Offline-tested with a mocked GitHub; first real use is e3 it0.
+**First real use (2026-12-02) crashed** (`range(n)` on GAMES as a string; fixed: int casts) and the
+driver fell back to local after 268 of 1,000 it0 games were lost (~27%, worse than the first jobs
+suggested). Local played 90 in 20 h (~12.5 min/game on 8 workers), so it was stopped; the label file
+was rewritten from its complete records (backup `labels_0.bak_20261202.jsonl.gz`) and
+`distill_sum7_e3/retry0.sh` replays the 169 still missing on GitHub (43 one-shard runs), then
+execs run.sh, which finds the file, plays any remainder locally and trains.
 
 The e2 run's cand_1 SHIPPED as the sum7 net (main ce5c0f2): **vs tdlow_rank, plain, sum7,
 seeds 360M, 3,000 pairs (cloud-play run 45251987133): +0.056 (95% CI +0.005..+0.107), 50.1%

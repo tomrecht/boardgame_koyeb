@@ -81,6 +81,7 @@ def retry_label(ckpts, n, seed_base, out, env, per=4, par=16):
     games would cost ~a day here against ~2.5 h on GitHub."""
     from concurrent.futures import ThreadPoolExecutor
     from remote_play import remote_play, _salvage
+    n, seed_base = int(n), int(seed_base)        # GAMES arrives as a string from the env
     have = {r['seed'] for r in _salvage('label', out) if r.get('kind') == 'game'}
     lost = [seed_base + k for k in range(n) if seed_base + k not in have]
     blocks = []
