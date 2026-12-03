@@ -60,7 +60,7 @@ const LocalAgent = (function () {
     const REQUIRED = ['ort', 'buildGraph', 'FV2', 'encode', 'Infer', 'Engine', 'evaluate',
                       'selectMovePair', 'moveCmp'];
 
-    const NO_SAVE_TURNS_FOR_DRAW_FALLBACK = 8;
+    const NO_SAVE_TURNS_FOR_DRAW_FALLBACK = 6;
     const TOTAL_PIECES = 12;          // margin units for the eval readout
 
     let status = 'idle';            // idle | loading | ready | failed | off

@@ -30,7 +30,7 @@ const ENGINE_NUM_PIECES = 12;
 // file into the game page (step 7) redeclared it and killed engine.js outright,
 // leaving `Engine` undefined and the local agent unreachable with no error the
 // page could see. Nothing reads this value; it is kept as documentation.
-const ENGINE_NO_SAVE_TURNS_FOR_DRAW = 8;
+const ENGINE_NO_SAVE_TURNS_FOR_DRAW = 6;
 
 class Engine {
     constructor(staticData) {
@@ -454,16 +454,14 @@ class Engine {
        saveable by any die of that number or more). It is RENUMBERED to 13,
        which changes its lookup key. */
     /* game.py update_no_save_counter, at a turn boundary: a save during the
-       turn just ended resets the streak; once both sides are out of the opening
-       every two player-turns add a round, the saving turn counting as the first. */
+       turn just ended resets the streak, otherwise once both sides are out of
+       the opening every two player-turns add a round. */
     updateNoSaveCounter() {
         const cur = this.racks.white_saved.length + this.racks.black_saved.length;
         if (cur > this.lastTotalSaved) {
             this.noSaveTurns = 0;
             this.halfTurns = 0;
-        }
-        // The saving turn counts as the first turn of the next round, as in game.js.
-        if (!this.racks.white_unentered.length && !this.racks.black_unentered.length) {
+        } else if (!this.racks.white_unentered.length && !this.racks.black_unentered.length) {
             this.halfTurns += 1;
             if (this.halfTurns >= 2) {
                 this.halfTurns = 0;

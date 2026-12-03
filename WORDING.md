@@ -209,7 +209,7 @@ Buttons: **Resume game** or **Resume match** (first, only when an unfinished gam
 
 **A couple of special moves** — • Break a wall: past the opening and with no captured pieces, {dbl} (or drag from the picker) one piece of an enemy stack to save it for them — it costs both your dice and hands the opponent a piece, but thins the wall: a wall of two becomes a lone piece.<br>• Last piece: if you start a turn with a single piece left and it’s a numbered one sitting on its goal, it becomes blank (savable by any roll of that goal number or higher).
 
-**Stalemate** — If 8 full rounds pass with nobody saving a piece, either player may call a draw. Any save resets the counter.
+**Stalemate** — If 6 full rounds pass with nobody saving a piece, either player may call a draw. Any save resets the counter.
 
 **Matches** — A match is several games, and it is won on <b>total score</b> — the sum of your winning margins — not on games won. Two formats: a set number of games (highest total score at the end wins), or a race to a target score. Starters alternate; if the scores finish level the match goes to whoever won more games, and if that is level too it is extended by a pair of games. The score line under the board tracks the match.
 

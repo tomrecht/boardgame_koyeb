@@ -11,7 +11,7 @@ NUM_PIECES = 12
 CACHE_MAX = int(os.environ.get('BOARD_CACHE_MAX', '150000'))
 # After this many two-player turns with no save (once both players are in
 # midgame), either player may call a draw. Easily tunable.
-NO_SAVE_TURNS_FOR_DRAW = 8
+NO_SAVE_TURNS_FOR_DRAW = 6
 
 class Die:
     def __init__(self, board):
@@ -125,9 +125,7 @@ class Board:
             # A piece was saved during the turn that just ended -> reset streak.
             self.no_save_turns = 0
             self._half_turns_since_round = 0
-        # The saving turn itself counts as the first turn of the next round, as
-        # in game.js (owner, 2026-12-03: "the app is right").
-        if self.both_in_midgame():
+        elif self.both_in_midgame():
             self._half_turns_since_round += 1
             if self._half_turns_since_round >= 2:
                 self._half_turns_since_round = 0
