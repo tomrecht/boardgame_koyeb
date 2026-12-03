@@ -183,6 +183,9 @@ execs run.sh, which finds the file, plays any remainder locally and trains. **Se
 parallel pollers exceeded GitHub's 5,000/h API limit, so retry_label abandoned runs still playing
 (reported their games missing). Default par is now 8; `distill_sum7_e3/collect0.py` collects the
 abandoned runs by attach once finished, replays the rest, then run.sh resumes.
+**e3 it0 RESULT (2026-12-03 06:30): cand_0 vs e2/cand_1 +0.017 (95% CI -0.031..+0.065), 3,000 pairs --
+level (BAR 0 promoted it). Fit to labels: within-decision corr 0.224 -> 0.281, top-1 56.6% -> 58.4%.**
+Labels took 1,000 games of which 27% were lost on GitHub at first. it1 launched 06:30 (run 47114666589).
 
 The e2 run's cand_1 SHIPPED as the sum7 net (main ce5c0f2): **vs tdlow_rank, plain, sum7,
 seeds 360M, 3,000 pairs (cloud-play run 45251987133): +0.056 (95% CI +0.005..+0.107), 50.1%
