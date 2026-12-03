@@ -6774,7 +6774,7 @@ function updateNoSaveDisplay() {
     }
 
     scene.impasseText
-        .setText(`Turns with no save: ${game.noSaveTurns}`)
+        .setText(`Rounds with no save: ${game.noSaveTurns}`)
         .setVisible(true);
 
     // Offer the button on a human player's turn when callable.
