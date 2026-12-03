@@ -125,7 +125,9 @@ class Board:
             # A piece was saved during the turn that just ended -> reset streak.
             self.no_save_turns = 0
             self._half_turns_since_round = 0
-        elif self.both_in_midgame():
+        # The saving turn itself counts as the first turn of the next round, as
+        # in game.js (owner, 2026-12-03: "the app is right").
+        if self.both_in_midgame():
             self._half_turns_since_round += 1
             if self._half_turns_since_round >= 2:
                 self._half_turns_since_round = 0

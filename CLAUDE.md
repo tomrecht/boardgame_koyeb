@@ -81,7 +81,7 @@ So, for any "work through the night / while I sleep" task:
   4. Checkpoint durably every step (commit, update CLAUDE.md/memory) so progress
      survives an interruption and is visible on waking.
 
-## BEFORE ANY NEW TRAINING RUN: DRAW RULE 10 -> 8 ON THE TRAINING BRANCH (owner, 2026-12-03)
+## BEFORE ANY NEW TRAINING RUN: DRAW RULE 10 -> 8 AND THE APP'S ROUND COUNT ON THE TRAINING BRANCH (owner, 2026-12-03)
 
 The draw rule became 8 no-save rounds on main (9a8d2f3); `train-features-v2` still plays 10.
 **Before launching any run after `distill_sum7_e3`** (e3 runs to the end under 10; not changed
@@ -91,7 +91,9 @@ mid-run so its labels stay consistent, and nothing was pushed to that branch whi
      together, and only for a net trained from then on (a net trained on /10 must keep /10; the
      sidecar should say which, or ship the JS change with that net). Regenerate `dump_v2_fixture.py`;
      CI's features_v2_test fails if the two disagree.
-  3. Copy this checklist into train-features-v2's CLAUDE.md and delete it here once done.
+  3. `game.py` `update_no_save_counter`: the saving turn counts as the first turn of the next round
+     (`elif self.both_in_midgame()` -> `if`), as on main since 2026-12-03 (see Current state).
+  4. Copy this checklist into train-features-v2's CLAUDE.md and delete it here once done.
 Why not a dedicated run: the agent decides a draw call by search (engine's drawCallable vs value 0),
 which is already right at 8; the net only misjudges how near a draw is in long stalled midgames.
 
@@ -834,6 +836,13 @@ with it in mind.** Assessment and the concrete implications:
 ## Current state
 
 - **DRAW AFTER 8 NO-SAVE ROUNDS, NOT 10 (owner, 2026-12-03).** `NO_SAVE_TURNS_FOR_DRAW` = 8 in game.js / game.py, `ENGINE_NO_SAVE_TURNS_FOR_DRAW` in engine.js, the fallback in local_agent.js, How to Play + WORDING.md. **features_v2.js keeps 10 on purpose**: it is the net's input SCALE (no_save/10), fixed by training -- change it only with a net trained on the new scale. The training branch's game.py / features_v2.py still say 10 -- see the BEFORE ANY NEW TRAINING RUN checklist at the top.
+- **NO-SAVE COUNT: THE APP IS RIGHT (owner, 2026-12-03).** game.js counts the turn in which a save happens as the
+  first turn of the next round (`registerSave` records the saved total mid-turn, so the boundary update counts that
+  turn); game.py / engine.js reset and did NOT count it, so they ran one turn behind (found in owner's match of
+  2026-12-03: 3 fortress draws, 2 called at engine count 9 under the 10 rule). game.py / engine.js now match game.js:
+  owner's 367 synced games, 19,531 turns, engine count = game.js's logic on every turn. The in-app computer always
+  read game.js's flag, so play there is unchanged. Fortresses (owner's 2 pieces sealed by the computer's 4, the
+  computer passing to hold) caused those draws; 0 seals of 8+ rounds by the computer in the 353 earlier games.
 - **TWO-SIDED ENDGAME LOOKAHEAD + AN EXACT ENDGAME SOLVER (owner, 2026-11-09; LIVE on
   main since 2026-11-09).** Owner's sum7 game f4252fca t50: black 3@G3 x@G1 vs white's last
   piece x@G4, roll 2-2 -> black stepped the 3 off G3 to G4: staying finished next

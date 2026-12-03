@@ -454,14 +454,16 @@ class Engine {
        saveable by any die of that number or more). It is RENUMBERED to 13,
        which changes its lookup key. */
     /* game.py update_no_save_counter, at a turn boundary: a save during the
-       turn just ended resets the streak, otherwise once both sides are out of
-       the opening every two player-turns add a round. */
+       turn just ended resets the streak; once both sides are out of the opening
+       every two player-turns add a round, the saving turn counting as the first. */
     updateNoSaveCounter() {
         const cur = this.racks.white_saved.length + this.racks.black_saved.length;
         if (cur > this.lastTotalSaved) {
             this.noSaveTurns = 0;
             this.halfTurns = 0;
-        } else if (!this.racks.white_unentered.length && !this.racks.black_unentered.length) {
+        }
+        // The saving turn counts as the first turn of the next round, as in game.js.
+        if (!this.racks.white_unentered.length && !this.racks.black_unentered.length) {
             this.halfTurns += 1;
             if (this.halfTurns >= 2) {
                 this.halfTurns = 0;
