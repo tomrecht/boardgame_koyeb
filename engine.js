@@ -30,7 +30,7 @@ const ENGINE_NUM_PIECES = 12;
 // file into the game page (step 7) redeclared it and killed engine.js outright,
 // leaving `Engine` undefined and the local agent unreachable with no error the
 // page could see. Nothing reads this value; it is kept as documentation.
-const ENGINE_NO_SAVE_TURNS_FOR_DRAW = 10;
+const ENGINE_NO_SAVE_TURNS_FOR_DRAW = 8;
 
 class Engine {
     constructor(staticData) {

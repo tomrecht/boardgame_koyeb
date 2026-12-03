@@ -126,7 +126,7 @@ const TOTAL_PIECES = 12;
 // No-save draw rule: once both players are in midgame, if this many full
 // rounds (a round = white turn + black turn) pass with no save by either
 // player, either player may call a draw. Easily changed. Must match game.py.
-const NO_SAVE_TURNS_FOR_DRAW = 10;
+const NO_SAVE_TURNS_FOR_DRAW = 8;
 
 const DIE_1_POSITION= 400;   // (still used to place the undo/end-turn arrows)
 const DIE_2_POSITION = 500;
@@ -5439,7 +5439,7 @@ function showInstructions() {
         ['Saving', 'The six coloured wedges on the rim are goals, numbered 1–6. To save a piece, get it onto a goal and roll that goal’s number to lift it off the board. A numbered piece can only be saved from its own goal; a blank piece from any goal. (You can start saving once all your pieces are on the board.)'],
         ['Endgame', 'When every piece you have left is saved or sitting on a goal it can be saved from, you’re in the endgame: blank pieces can now be saved with a roll <i>higher</i> than their goal’s number, as long as you have nothing waiting on a higher-numbered goal.'],
         ['A couple of special moves', '• Break a wall: past the opening and with no captured pieces, ' + dbl + ' (or drag from the picker) one piece of an enemy stack to save it for them — it costs both your dice and hands the opponent a piece, but thins the wall: a wall of two becomes a lone piece.<br>• Last piece: if you start a turn with a single piece left and it’s a numbered one sitting on its goal, it becomes blank (savable by any roll of that goal number or higher).'],
-        ['Stalemate', 'If 10 full rounds pass with nobody saving a piece, either player may call a draw. Any save resets the counter.'],
+        ['Stalemate', 'If 8 full rounds pass with nobody saving a piece, either player may call a draw. Any save resets the counter.'],
         ['Matches', 'A match is several games, and it is won on <b>total score</b> — the sum of your winning margins — not on games won. Two formats: a set number of games (highest total score at the end wins), or a race to a target score. Starters alternate; if the scores finish level the match goes to whoever won more games, and if that is level too it is extended by a pair of games. The score line under the board tracks the match.'],
         ['Controls', phone
             ? 'Tap a piece, then tap where it should go — or just drag it there. Drag onto its goal, or double-tap, to save. The ↶ arrow undoes one die at a time; ↷ ends your turn. On a crowded tile the <b>+N</b> badge opens a picker (drag a piece straight out of it). Theme, difficulty and options live under the ⚙ settings, and <b>New Match</b> starts a multi-game match.'

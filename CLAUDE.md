@@ -819,6 +819,7 @@ with it in mind.** Assessment and the concrete implications:
 
 ## Current state
 
+- **DRAW AFTER 8 NO-SAVE ROUNDS, NOT 10 (owner, 2026-12-03).** `NO_SAVE_TURNS_FOR_DRAW` = 8 in game.js / game.py, `ENGINE_NO_SAVE_TURNS_FOR_DRAW` in engine.js, the fallback in local_agent.js, How to Play + WORDING.md. **features_v2.js keeps 10 on purpose**: it is the net's input SCALE (no_save/10), fixed by training -- change it only with a net trained on the new scale. The training branch's game.py / features_v2.py still say 10.
 - **TWO-SIDED ENDGAME LOOKAHEAD + AN EXACT ENDGAME SOLVER (owner, 2026-11-09; LIVE on
   main since 2026-11-09).** Owner's sum7 game f4252fca t50: black 3@G3 x@G1 vs white's last
   piece x@G4, roll 2-2 -> black stepped the 3 off G3 to G4: staying finished next

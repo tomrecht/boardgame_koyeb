@@ -25,7 +25,7 @@ const _RV = (typeof require !== 'undefined')
 
 const FV2 = (() => {
     const MAX_DIST = 14.0;
-    const NO_SAVE_TURNS_FOR_DRAW = 10;
+    const NO_SAVE_TURNS_FOR_DRAW = 10;   // net-input SCALE only (no_save/10), fixed by training; the rule is 8 since 2026-12-03 (game.js)
     const BLANK_BANK = { 1: 1.000, 2: 1.029, 3: 1.125, 4: 1.303, 5: 1.462, 6: 1.644 };
     const NUMBERED_BANK = 3.273;
     const BLANK_BANK_MEAN = (1.000 + 1.029 + 1.125 + 1.303 + 1.462 + 1.644) / 6;
