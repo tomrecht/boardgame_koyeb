@@ -1,0 +1,1 @@
+distill_sum7_e3/direct_vs_e2.jsonl: 6000 games, 3000 pairs: A wins 2941/6000 (49.0%), mean paired margin +0.011 (95% CI -0.037 .. +0.060)
