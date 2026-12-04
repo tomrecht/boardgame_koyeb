@@ -72,7 +72,18 @@ def run(cmd, env_extra, log):
         sys.exit(f'step failed (exit {rc}); see {log}')
 
 
-def retry_label(ckpts, n, seed_base, out, env, per=4, par=None):
+def retry_label(ckpts, n, seed_base, out, env, per=4, par=None, rounds=None):
+    """Up to REMOTE_RETRY_ROUNDS (3) rounds of _retry_round while any game is missing."""
+    rounds = rounds or int(E.get('REMOTE_RETRY_ROUNDS', '3'))
+    miss = None
+    for r in range(rounds):
+        miss = _retry_round(ckpts, n, seed_base, out, env, per, par)
+        if not miss:
+            break
+    return miss
+
+
+def _retry_round(ckpts, n, seed_base, out, env, per=4, par=None):
     """Re-run the label games lost with their shards (GitHub shuts a runner down
     now and then and the whole shard's games go: ~10% of exact2 shards on
     2026-11-30) as small GitHub runs, `per` seeds a shard, `par` at a time, and
@@ -128,6 +139,14 @@ def try_remote(st, save, mode, ckpts, n, seed_base, out, env=None):
     if not REMOTE or st.get('remote_off'):
         return False
     if os.path.exists(out):
+        # A label file from an interrupted attempt: replay its missing games on GitHub first
+        # (2026-12-04: ~25% of exact2 shards are lost; local play is ~12 min a game on the M4).
+        if mode == 'label' and E.get('REMOTE_RETRY', '1') != '0':
+            try:
+                if retry_label(ckpts, n, seed_base, out, env) == 0:
+                    return True
+            except Exception as e:
+                print(f'[remote] retry FAILED: {e!r}', flush=True)
         print(f'[remote] {out} exists from an earlier attempt; finishing it locally', flush=True)
         return False
     # REMOTE_ATTACH=<run id>: a restarted driver collects the label run it had

@@ -191,7 +191,9 @@ re-dispatching 696 games (8 duplicate runs cancelled). remote_play now keeps pol
 trouble for REMOTE_LOST_MIN (90) minutes; `distill_sum7_e3/collect1.py` re-attaches to the run. **GitHub cancels a job queued 24 h** (12-04):
 52 of it1's 250 shards never got a runner (~20 jobs run at once, so a 250-shard exact2 run takes
 >24 h) and were cancelled. Keep label runs <= ~150 shards a dispatch. retry_label now runs 18 at a
-time (REMOTE_RETRY_PAR) polling every 120 s (REMOTE_POLL_S), so it fills GitHub's ~20 slots.
+time (REMOTE_RETRY_PAR) polling every 120 s (REMOTE_POLL_S), so it fills GitHub's ~20 slots. It also loops up to REMOTE_RETRY_ROUNDS (3) rounds, and
+try_remote retries on GitHub before finishing an existing label file locally (retry jobs lose ~25%
+too: "The operation was canceled" mid-game).
 
 The e2 run's cand_1 SHIPPED as the sum7 net (main ce5c0f2): **vs tdlow_rank, plain, sum7,
 seeds 360M, 3,000 pairs (cloud-play run 45251987133): +0.056 (95% CI +0.005..+0.107), 50.1%
