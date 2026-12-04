@@ -1,0 +1,38 @@
+{
+ "champion": "/Users/tomrecht/quahuru-train/distill_sum7_e3/cand_1.pt",
+ "iter": 2,
+ "done": {
+  "0": {
+   "label": true,
+   "train": true,
+   "confirm": true
+  },
+  "1": {
+   "label": true,
+   "train": true,
+   "confirm": true
+  }
+ },
+ "history": [
+  {
+   "iter": 0,
+   "cand": "/Users/tomrecht/quahuru-train/distill_sum7_e3/cand_0.pt",
+   "champion": "/Users/tomrecht/quahuru-train/distill_sum7_e2/cand_1.pt",
+   "mean": 0.017,
+   "se": 0.024528754054796733,
+   "pairs": 3000,
+   "promoted": true
+  },
+  {
+   "iter": 1,
+   "cand": "/Users/tomrecht/quahuru-train/distill_sum7_e3/cand_1.pt",
+   "champion": "/Users/tomrecht/quahuru-train/distill_sum7_e3/cand_0.pt",
+   "mean": 0.02033333333333333,
+   "se": 0.022952463226249643,
+   "pairs": 3000,
+   "promoted": true
+  }
+ ],
+ "goal_layout": "sum7",
+ "remote_fails": 0
+}

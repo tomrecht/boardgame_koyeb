@@ -1,0 +1,6 @@
+distill_sum7_e3/run.log:iteration 0: cand vs champion +0.017 (95% CI -0.031 .. +0.065, 3000 pairs) -> PROMOTE
+distill_sum7_e3/run.log:iteration 1: cand vs champion +0.020 (95% CI -0.025 .. +0.065, 3000 pairs) -> PROMOTE
+distill_sum7_e3/train_0.log:  BASELINE (warm start) on val candidates: {'mse': 6.072265118457823e-05, 'within_corr': 0.22393878682171692, 'top_agree': 0.5656706045865184, 'decisions': 2878}
+distill_sum7_e3/train_0.log:  AFTER (best epoch) on val candidates: {'mse': 6.009937395183321e-05, 'within_corr': 0.28108008436446186, 'top_agree': 0.5844336344683808, 'decisions': 2878}
+distill_sum7_e3/train_1.log:  BASELINE (warm start) on val candidates: {'mse': 5.5855772455621914e-05, 'within_corr': 0.3356559016717728, 'top_agree': 0.5901465279252496, 'decisions': 4709}
+distill_sum7_e3/train_1.log:  AFTER (best epoch) on val candidates: {'mse': 5.751345620944389e-05, 'within_corr': 0.3531254276543048, 'top_agree': 0.5950307921002336, 'decisions': 4709}
