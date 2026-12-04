@@ -193,7 +193,11 @@ trouble for REMOTE_LOST_MIN (90) minutes; `distill_sum7_e3/collect1.py` re-attac
 >24 h) and were cancelled. Keep label runs <= ~150 shards a dispatch. retry_label now runs 18 at a
 time (REMOTE_RETRY_PAR) polling every 120 s (REMOTE_POLL_S), so it fills GitHub's ~20 slots. It also loops up to REMOTE_RETRY_ROUNDS (3) rounds, and
 try_remote retries on GitHub before finishing an existing label file locally (retry jobs lose ~25%
-too: "The operation was canceled" mid-game).
+too: "The operation was canceled" mid-game). **12-04 12:40: GitHub's runner shutdowns rose to ~80% of
+retry jobs** (shutdown signal ~90 min in; a 4-game job then yields nothing). Stopped retrying -- it
+wastes compute and pushes GitHub's terms -- and marked it1 labels done at **728/1,000 games**;
+run.sh trains on those. For future exact2 labelling on GitHub: shorter jobs (1-2 games a shard,
+writing each game as it ends) or label locally / on another box.
 
 The e2 run's cand_1 SHIPPED as the sum7 net (main ce5c0f2): **vs tdlow_rank, plain, sum7,
 seeds 360M, 3,000 pairs (cloud-play run 45251987133): +0.056 (95% CI +0.005..+0.107), 50.1%
