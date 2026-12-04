@@ -151,14 +151,25 @@ def remote_play(mode, ckpts, n, seed_base, out, env=None, shards=None, attach=No
     queue_s = 60 * float(os.environ.get('REMOTE_QUEUE_MIN', '30'))
     total_s = 60 * float(os.environ.get('REMOTE_TIMEOUT_MIN', '400'))
     started = False
+    # A 502 or a rate-limit window is not an outage: keep polling until contact has been
+    # lost for REMOTE_LOST_MIN in a row (2026-12-03: one 502 abandoned a 250-shard run
+    # still playing, and the retry then re-dispatched its games).
+    lost_s = 60 * float(os.environ.get('REMOTE_LOST_MIN', '90'))
+    lost_t0 = None
     while True:
         try:
             st = json.loads(_gh('run', 'view', run_id, '--json', 'status,conclusion,jobs',
                                 retries=5).stdout)
-        except RemoteError as e:                      # a long outage: stop waiting
-            print(f'[remote] lost contact: {e}', flush=True)
-            st = {'status': 'unknown'}
-            break
+            lost_t0 = None
+        except RemoteError as e:
+            lost_t0 = lost_t0 or time.time()
+            if time.time() - lost_t0 > lost_s:          # a long outage: stop waiting
+                print(f'[remote] lost contact: {e}', flush=True)
+                st = {'status': 'unknown'}
+                break
+            print(f'[remote] contact trouble ({e}); still waiting', flush=True)
+            time.sleep(120)
+            continue
         if st['status'] == 'completed':
             break
         started = started or any(j.get('status') in ('in_progress', 'completed')
