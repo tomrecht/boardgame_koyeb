@@ -201,7 +201,10 @@ writing each game as it ends) or label locally / on another box.
 **e3 FINAL (2026-12-04 14:30): it1 cand_1 vs cand_0 +0.020 (95% CI -0.025..+0.065), 3,000 pairs; fit
 corr 0.336 -> 0.353, top-1 59.0 -> 59.5%.** Two level gates (+0.017, +0.020). Direct match
 e3/cand_1 vs e2/cand_1 (shipped), 3,000 pairs, seeds 395M: `distill_sum7_e3/direct.sh` ->
-`DIRECT.txt` (committed when done). Ship only if its CI clears 0.
+`DIRECT.txt` (committed when done). Ship only if its CI clears 0. **DIRECT RESULT: +0.011 (95% CI -0.037..+0.060),
+49.0% wins, 3,000 pairs -- LEVEL, NOT SHIPPED; e2/cand_1 stays.** Scaling the exact2 teacher to
+1,000 games a round bought nothing measurable. Next candidates (owner to choose): 3-rotation
+averaging at play time (untested, cheap); bigger net + paid-compute exact2 labels; stop.
 
 The e2 run's cand_1 SHIPPED as the sum7 net (main ce5c0f2): **vs tdlow_rank, plain, sum7,
 seeds 360M, 3,000 pairs (cloud-play run 45251987133): +0.056 (95% CI +0.005..+0.107), 50.1%
