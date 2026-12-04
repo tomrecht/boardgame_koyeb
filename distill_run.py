@@ -72,13 +72,17 @@ def run(cmd, env_extra, log):
         sys.exit(f'step failed (exit {rc}); see {log}')
 
 
-def retry_label(ckpts, n, seed_base, out, env, per=4, par=8):   # 16 pollers hit the 5,000/h API limit
+def retry_label(ckpts, n, seed_base, out, env, per=4, par=None):
     """Re-run the label games lost with their shards (GitHub shuts a runner down
     now and then and the whole shard's games go: ~10% of exact2 shards on
     2026-11-30) as small GitHub runs, `per` seeds a shard, `par` at a time, and
     append what comes back to `out`. Returns the games still missing; the local
     run plays those. A local exact2 game is ~1.4 core-h on the M4, so 100 lost
     games would cost ~a day here against ~2.5 h on GitHub."""
+    # par: 16 pollers at a 30 s poll hit the 5,000/h API limit; retries poll every 120 s, so 18 fit
+    # (GitHub runs ~20 jobs at once, so par 8 left half the capacity idle)
+    par = par or int(E.get("REMOTE_RETRY_PAR", "18"))
+    os.environ['REMOTE_POLL_S'] = '120'
     from concurrent.futures import ThreadPoolExecutor
     from remote_play import remote_play, _salvage
     n, seed_base = int(n), int(seed_base)        # GAMES arrives as a string from the env

@@ -181,7 +181,7 @@ def remote_play(mode, ckpts, n, seed_base, out, env=None, shards=None, attach=No
             _gh('run', 'cancel', run_id, check=False)
             time.sleep(60)                             # let the cancelled shards upload what they have
             break
-        time.sleep(30)
+        time.sleep(float(os.environ.get("REMOTE_POLL_S", "30")))
     print(f'[remote] run {run_id} {st.get("conclusion") or st["status"]} after '
           f'{(time.time() - t0) / 60:.1f} min', flush=True)
     d = tempfile.mkdtemp()
