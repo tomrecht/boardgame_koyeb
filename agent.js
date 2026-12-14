@@ -36,6 +36,27 @@ function pieceLocs(engine) {
     return engine.pieces.map(p => p.tile >= 0 ? p.tile : (p.rack === 'saved' ? -2 : -1)).join(',');
 }
 
+/* The position as the GAME sees it, for "same outcome" tie-breaks (owner,
+   2026-12-14): unsaved pieces where they stand, blanks interchangeable, a lone
+   last numbered piece in the endgame as the blank it is about to become, the
+   rack in order, and only HOW MANY are saved -- which pieces were banked never
+   matters again. Banking a blank beside a numbered piece on its goal and banking
+   the numbered piece are then one outcome (game 54f97029 t51), and the line that
+   banks the number is taken. Twin of _outcome_key in agent_gnn.py. */
+function outcomeKey(engine) {
+    const parts = [];
+    for (const side of ['white', 'black']) {
+        const mine = engine.pieces.filter(p => p.player === side);
+        const unsaved = mine.filter(p => p.rack !== 'saved');
+        const lastBlank = unsaved.length === 1 && engine.getGameStage(side) === 'endgame';
+        const lab = (p) => (p.number <= 6 && !lastBlank) ? String(p.number) : 'x';
+        const board = unsaved.filter(p => p.tile >= 0).map(p => lab(p) + '@' + p.tile).sort();
+        const rack = engine.unenteredRack(side).map(lab);
+        parts.push(side[0] + ':' + board.join(',') + '|' + rack.join(',') + '|' + (mine.length - unsaved.length));
+    }
+    return parts.join(';');
+}
+
 /* Everything the heuristic reads: placement plus the dice. */
 function positionKey(engine) {
     return pieceLocs(engine) + '|' + (engine.dice[0].used ? 1 : 0) + (engine.dice[1].used ? 1 : 0);
@@ -63,6 +84,13 @@ const cmpPairKey = (a, b) => {
     }
     return 0;
 };
+
+/* Exact ties only: prefer the pair that banks more NUMBERED pieces (owner,
+   2026-12-14). Banking a blank beside a numbered piece on the same goal can tie
+   exactly with banking the numbered one -- the last-piece rule blanks whatever is
+   left -- but the board then shows a number left behind. Cosmetic; twin of
+   _numbered_saves in agent_gnn.py. */
+const numberedSaves = (pair) => pair.filter(m => isSave(m) && m.piece && m.piece[1] <= 6).length;
 
 /* A piece can be saved at most once per turn: if both halves resolved to the
    same piece-id, drop the second to a pass. */
@@ -459,6 +487,7 @@ async function selectWithLookahead(engine, W, moves, player, o) {
         for (const r of scored) {
             for (const m of r.pair) if (!isPass(m)) engine.applyMove(m, false);
             const key = pieceLocs(engine);
+            const okey = outcomeKey(engine);
             if (!memo.has(key)) {
                 const vLose = -(LOOKAHEAD_PIECES - engine.savedRack(player).length) / LOOKAHEAD_PIECES * SCORE_SCALE;
                 if (selfLook && selfNearFinish(engine, player)) {
@@ -484,7 +513,7 @@ async function selectWithLookahead(engine, W, moves, player, o) {
             pMs.push(pM);
             shallow.push(r.score);
             cands.push(r.pair);
-            outcomes.push(key);
+            outcomes.push(okey);
         }
     } finally {
         Object.assign(engine.stages, stages0);
@@ -506,13 +535,15 @@ async function selectWithLookahead(engine, W, moves, player, o) {
         // Certain to be over (P(finish) = 1) ties every pair with the same saves;
         // the net's own score then decides, as without the lookahead.
         // Equal value: the likelier finish next turn first (two-sided), then the net.
-        tied.sort((a, b) => (pMs[b] - pMs[a]) || (shallow[b] - shallow[a]) || cmpPairKey(cands[a], cands[b]));
+        tied.sort((a, b) => (pMs[b] - pMs[a]) || (shallow[b] - shallow[a])
+                            || (numberedSaves(cands[b]) - numberedSaves(cands[a])) || cmpPairKey(cands[a], cands[b]));
         best = tied[0];
     }
     const same = [];
     for (let i = 0; i < outcomes.length; i++) if (outcomes[i] === outcomes[best]) same.push(i);
     if (same.length > 1) {
         same.sort((a, b) => (pairRelocations(cands[a]) - pairRelocations(cands[b]))
+                            || (numberedSaves(cands[b]) - numberedSaves(cands[a]))
                             || cmpPairKey(cands[a], cands[b]));
         best = same[0];
     }
@@ -757,7 +788,7 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
         } else {
             moveKeys.push(pair);
             snapshots.push(o.snapshot(engine));
-            outcomeKeys.push(pieceLocs(engine));
+            outcomeKeys.push(outcomeKey(engine));
             wastes.push(wastesSave(engine, pair, player));
             strands.push(strandsLastPiece(engine, pair, player) || leavesGoalIdly(engine, pair, player));
         }
@@ -876,7 +907,7 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
             for (const m of pair) if (!isPass(m)) engine.applyMove(m, false);
             moveKeys.push(pair);
             snapshots.push(o.snapshot(engine));
-            outcomeKeys.push(pieceLocs(engine));
+            outcomeKeys.push(outcomeKey(engine));
             wastes.push(wastesSave(engine, pair, player));
             strands.push(strandsLastPiece(engine, pair, player) || leavesGoalIdly(engine, pair, player));
             while (engine.moves.length > base) engine.undoLastMove();
@@ -948,7 +979,7 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
     const tied = [];
     for (let i = 0; i < finalScores.length; i++) if (finalScores[i] === top) tied.push(i);
     if (tied.length > 1) {
-        tied.sort((a, b) => cmpPairKey(moveKeys[a], moveKeys[b]));
+        tied.sort((a, b) => (numberedSaves(moveKeys[b]) - numberedSaves(moveKeys[a])) || cmpPairKey(moveKeys[a], moveKeys[b]));
         bestIdx = tied[0];
     }
 
@@ -961,6 +992,7 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
     for (let i = 0; i < outcomeKeys.length; i++) if (outcomeKeys[i] === key) same.push(i);
     if (same.length > 1) {
         same.sort((a, b) => (pairRelocations(moveKeys[a]) - pairRelocations(moveKeys[b]))
+                            || (numberedSaves(moveKeys[b]) - numberedSaves(moveKeys[a]))
                             || cmpPairKey(moveKeys[a], moveKeys[b]));
         bestIdx = same[0];
     }

@@ -89,6 +89,33 @@ def _pair_sort_key(pair):
     return tuple(_move_sort_key(m) for m in pair)
 
 
+def _outcome_key(board):
+    """The position as the GAME sees it, for "same outcome" tie-breaks (owner,
+    2026-12-14): unsaved pieces where they stand, blanks interchangeable, a lone
+    last numbered piece in the endgame as the blank it is about to become, the
+    rack in order, and only HOW MANY are saved. Twin of outcomeKey in agent.js."""
+    parts = []
+    for side in ('white', 'black'):
+        saved = board.white_saved if side == 'white' else board.black_saved
+        rack = board.white_unentered if side == 'white' else board.black_unentered
+        mine = [p for p in board.pieces if p.player == side]
+        unsaved = [p for p in mine if p.rack is not saved]
+        last_blank = len(unsaved) == 1 and board.get_game_stage(side) == 'endgame'
+        def lab(p):
+            return str(p.number) if (p.number <= 6 and not last_blank) else 'x'
+        on = sorted(f'{lab(p)}@{p.tile.index}' for p in unsaved if p.tile is not None)
+        parts.append(f"{side[0]}:{','.join(on)}|{','.join(lab(p) for p in rack)}|{len(mine) - len(unsaved)}")
+    return ';'.join(parts)
+
+
+def _numbered_saves(pair):
+    """Exact ties only: prefer the pair banking more NUMBERED pieces (owner,
+    2026-12-14; cosmetic -- the last-piece rule makes banking a blank beside a
+    numbered piece tie with banking the number). Twin of numberedSaves in agent.js."""
+    return sum(1 for m in pair if isinstance(m, tuple) and len(m) == 3 and m[1] == 'save'
+               and isinstance(m[0], tuple) and int(m[0][1]) <= 6)
+
+
 def _pair_relocations(pair):
     """How many of a pair's moves shuffle a piece around the board, as opposed
     to saving it or passing -- the legibility cost of a line."""
@@ -510,7 +537,7 @@ class GNNAgent:
             else:
                 move_keys.append(pair)
                 encoded_list.append(self.encoder.encode(board, player))
-                outcome_keys.append(_piece_locs(board))
+                outcome_keys.append(_outcome_key(board))
                 wastes.append(_wastes_save(board, pair, player))
                 strands.append(_strands_last_piece(board, pair, player)
                               or _leaves_goal_idly(board, pair, player))
@@ -667,7 +694,7 @@ class GNNAgent:
                         board.apply_move(m, switch_turn=False)
                 move_keys.append(pair)
                 encoded_list.append(self.encoder.encode(board, player))
-                outcome_keys.append(_piece_locs(board))
+                outcome_keys.append(_outcome_key(board))
                 wastes.append(_wastes_save(board, pair, player))
                 strands.append(_strands_last_piece(board, pair, player)
                               or _leaves_goal_idly(board, pair, player))
@@ -759,7 +786,7 @@ class GNNAgent:
         top = float(final_scores[best_idx])
         tied = [i for i, s in enumerate(final_scores) if float(s) == top]
         if len(tied) > 1:
-            best_idx = min(tied, key=lambda i: _pair_sort_key(move_keys[i]))
+            best_idx = min(tied, key=lambda i: (-_numbered_saves(move_keys[i]), _pair_sort_key(move_keys[i])))
 
         # Among candidates that leave the board in exactly the same state, take
         # the one that moves the fewest pieces. This costs nothing -- the
@@ -773,6 +800,7 @@ class GNNAgent:
             same = [i for i, k in enumerate(outcome_keys) if k == key]
             if len(same) > 1:
                 best_idx = min(same, key=lambda i: (_pair_relocations(move_keys[i]),
+                                                    -_numbered_saves(move_keys[i]),
                                                     _pair_sort_key(move_keys[i])))
 
         chosen = move_keys[best_idx]
@@ -861,6 +889,7 @@ class GNNAgent:
                     if m != (0, 0, 0):
                         board.apply_move(m, switch_turn=False)
                 key = _piece_locs(board)
+                okey = _outcome_key(board)
                 if key not in memo:
                     v_lose = -(NUM_PIECES - len(my_saved)) / NUM_PIECES * SCORE_SCALE
                     if self.lookahead_self and _self_near_finish(board, player):
@@ -882,7 +911,7 @@ class GNNAgent:
                 p_ms.append(p_m)
                 shallow.append(v)
                 cands.append(pair)
-                outcomes.append(key)
+                outcomes.append(okey)
         finally:
             board.game_stages.update(stages0)
 
@@ -904,10 +933,12 @@ class GNNAgent:
             # Certain to be over (P(finish) = 1) ties every pair with the same
             # saves; the net's own score then decides, as without the lookahead.
             # Equal value: the likelier finish next turn first (two-sided), then the net.
-            best = min(tied, key=lambda i: (-p_ms[i], -shallow[i], _pair_sort_key(cands[i])))
+            best = min(tied, key=lambda i: (-p_ms[i], -shallow[i], -_numbered_saves(cands[i]),
+                                              _pair_sort_key(cands[i])))
         same = [i for i, k in enumerate(outcomes) if k == outcomes[best]]
         if len(same) > 1:
             best = min(same, key=lambda i: (_pair_relocations(cands[i]),
+                                            -_numbered_saves(cands[i]),
                                             _pair_sort_key(cands[i])))
         return self._dedupe_save_pair(cands[best])
 
