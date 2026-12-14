@@ -270,7 +270,8 @@ def _centre_of(board, t):
 
 def _route(board, piece, dest):
     """Tiles from the piece's tile (home for a rack piece) to dest by the game's
-    shortest-route rule: no walls, no home or goal along the way."""
+    shortest-route rule: no walls and no home along the way (goals can be
+    passed through, as in game.py's get_reachable_tiles)."""
     from collections import deque
     start = piece.tile or board.home_tile
     prev, q = {start: None}, deque([start])
@@ -281,7 +282,7 @@ def _route(board, piece, dest):
         for n in t.neighbors:
             if n in prev:
                 continue
-            if n is not dest and (n.type in ('nogo', 'home', 'save') or n.is_blocked(piece.player)):
+            if n is not dest and (n.type in ('nogo', 'home') or n.is_blocked(piece.player)):
                 continue
             prev[n] = t
             q.append(n)
