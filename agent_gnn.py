@@ -128,6 +128,34 @@ def _wastes_save(board, pair, player):
     return found
 
 
+def _leaves_goal_idly(board, pair, player):
+    """NOTHING LEFT TO ATTACK: KEEP NUMBERED PIECES ON THEIR GOALS (owner,
+    2026-12-14). Every unsaved opponent piece on a goal it banks from (blank: any
+    goal; numbered: its own), none in the rack or on home -> nothing to capture
+    or wall, so stepping a numbered piece off its own goal only costs (out of the
+    endgame, exact die again). Owner's sum7 game 360706b0 t62. Twin of
+    leavesGoalIdly in agent.js; call as _strands_last_piece."""
+    k = sum(1 for m in pair if m != (0, 0, 0) and m != (1, 1, 1))
+    if not k:
+        return False
+    opp = 'black' if player == 'white' else 'white'
+    if board.white_unentered if opp == 'white' else board.black_unentered:
+        return False
+    def banks_from(p, t):
+        return t is not None and t.type == 'save' and (p.number > 6 or t.number == p.number)
+    for p in board.pieces:
+        if p.player == opp and p.tile is not None and not banks_from(p, p.tile):
+            return False
+    save_rack = board.get_save_rack(player)
+    for mv in board.moves[-k:]:
+        p, o = mv['piece'], mv['origin_tile']
+        if (p.player == player and p.number <= 6 and p.rack is not save_rack
+                and o is not None and o.type == 'save' and o.number == p.number
+                and not (p.tile is not None and p.tile.type == 'save' and p.tile.number == p.number)):
+            return True
+    return False
+
+
 def _strands_last_piece(board, pair, player):
     """KEEP A LAST NUMBERED PIECE ON ITS GOAL (owner, 2026-10-12). On its own
     goal it turns blank at our next turn start (the last-piece rule) and banks in
@@ -484,7 +512,8 @@ class GNNAgent:
                 encoded_list.append(self.encoder.encode(board, player))
                 outcome_keys.append(_piece_locs(board))
                 wastes.append(_wastes_save(board, pair, player))
-                strands.append(_strands_last_piece(board, pair, player))
+                strands.append(_strands_last_piece(board, pair, player)
+                              or _leaves_goal_idly(board, pair, player))
 
         # --- Pass move ---
         if (0, 0, 0) in moves:
@@ -640,7 +669,8 @@ class GNNAgent:
                 encoded_list.append(self.encoder.encode(board, player))
                 outcome_keys.append(_piece_locs(board))
                 wastes.append(_wastes_save(board, pair, player))
-                strands.append(_strands_last_piece(board, pair, player))
+                strands.append(_strands_last_piece(board, pair, player)
+                              or _leaves_goal_idly(board, pair, player))
                 while len(board.moves) > base:
                     board.undo_last_move()
 

@@ -222,6 +222,33 @@ function strandsLastPiece(engine, pair, player) {
     return !!own && onOwnGoal(own.originTile);
 }
 
+/* NOTHING LEFT TO ATTACK: KEEP NUMBERED PIECES ON THEIR GOALS (owner, 2026-12-14).
+   When every unsaved opponent piece sits on a goal it banks from (a blank on any
+   goal, a numbered piece on its own) and none is in the rack or on home, there is
+   nothing to capture or wall -- pieces on goals cannot be captured, goals cannot
+   be blocked -- so stepping a numbered piece off its own goal only costs: it
+   drops the mover out of the endgame (no higher-die banking) and the piece needs
+   its goal and an exact die again. Owner's sum7 game 360706b0 t62: black x@G1
+   1@G1 6@G6 vs white's last blank on G3, roll 4-5, stepped the 1 off to 3.2
+   (lookahead: pO 32/36 the same for every pair, the net decided the rest) and lost
+   12-10 instead of 12-11. Such a pair is dropped whenever any candidate survives.
+   Twin of _leaves_goal_idly in agent_gnn.py. Call as strandsLastPiece. */
+function leavesGoalIdly(engine, pair, player) {
+    const k = pair.filter(m => !isPass(m) && !isDraw(m)).length;
+    if (!k) return false;
+    const opp = player === 'white' ? 'black' : 'white';
+    if (engine.unenteredRack(opp).length) return false;
+    const g = engine.graph;
+    const banksFrom = (p, t) => t >= 0 && g.types[t] === 'save' && (p.number > 6 || g.numbers[t] === p.number);
+    if (!engine.pieces.every(p => p.player !== opp || p.tile < 0 || banksFrom(p, p.tile))) return false;
+    return engine.moves.slice(-k).some(mv => {
+        const p = mv.piece;
+        return p.player === player && p.number <= 6 && p.rack !== 'saved'
+            && g.types[mv.originTile] === 'save' && g.numbers[mv.originTile] === p.number
+            && !(p.tile >= 0 && g.types[p.tile] === 'save' && g.numbers[p.tile] === p.number);
+    });
+}
+
 /* ENDGAME LOOKAHEAD (owner, 2026-10-08). The opponent has at most two unsaved
    pieces, so their next turn may end the game -- and on a roll that does, the
    result is EXACT: they win by our unsaved count, however they do it. The net
@@ -732,7 +759,7 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
             snapshots.push(o.snapshot(engine));
             outcomeKeys.push(pieceLocs(engine));
             wastes.push(wastesSave(engine, pair, player));
-            strands.push(strandsLastPiece(engine, pair, player));
+            strands.push(strandsLastPiece(engine, pair, player) || leavesGoalIdly(engine, pair, player));
         }
     };
 
@@ -851,7 +878,7 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
             snapshots.push(o.snapshot(engine));
             outcomeKeys.push(pieceLocs(engine));
             wastes.push(wastesSave(engine, pair, player));
-            strands.push(strandsLastPiece(engine, pair, player));
+            strands.push(strandsLastPiece(engine, pair, player) || leavesGoalIdly(engine, pair, player));
             while (engine.moves.length > base) engine.undoLastMove();
         }
     }
@@ -881,7 +908,8 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
         if (keep.length) keepOnly(keep);
     }
 
-    // Never step a last numbered piece off its own goal (see strandsLastPiece).
+    // Never step a last numbered piece off its own goal (see strandsLastPiece),
+    // nor any numbered piece when the opponent has nothing to attack (leavesGoalIdly).
     {
         const keep = strands.map((x, i) => x ? -1 : i).filter(i => i >= 0);
         if (keep.length) keepOnly(keep);
