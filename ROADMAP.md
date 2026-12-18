@@ -33,7 +33,7 @@ measured. Not shipped (not in `build_web.py`'s list).
 | C1 | Exploiter run | about one distillation round | B1 |
 | C2 | Luck-adjusted returns as value target | offline check 1 day, then one round | B1 |
 | C3 | Transformer teacher | 1-2 weeks | C1 or C2 showing headroom |
-| D | Match awareness | about a week | - (parallel) |
+| D | Match awareness, round 2 (draws + outcome head + match layer) | about 1.5 weeks | - (parallel); step 0 started 2026-12-18 |
 | E1 | Easy levels that think shallower, not noisier | 2-3 days | A1 |
 | E2 | Five first-time players | owner | - |
 | E3 | Android package on sum7 | DONE 2026-11-09 (owner) | - |
@@ -140,45 +140,89 @@ final margin minus the sum of luck from t onward (signed for the mover).
 times more games than any round so far, generation on GitHub. Not specified
 further until the count is known.
 
-## D. Match awareness
+## D. Match awareness, round 2 (owner, 2026-12-18)
 
-**Status 2026-11-11: SHELVED.** Built and tested, no gain in either format:
-6-game matches 49.0% (95% CI 47.7..50.4), race to 21 50.1% (48.2..52.0). The
-spread model cannot tell risky from safe moves of equal value. Revive only with
-a margin-distribution head (needs training) or exact endgame spreads.
-A frozen-trunk spread head was then tried (2026-11-11): no better than the lookup
-(log-loss 1.890 vs 1.892; near-equal moves' spreads differ by 0.017 pts), so
-not match-tested. Only a spread target trained into the trunk is left; not
-recommended. Details in
-CLAUDE.md.
+**What prompted it.** The computer is match-unaware. Visible case: in the last game
+of an N-games match, behind, it holds a fortress (a full wall on a goal pair),
+saves nothing for rounds, and the opponent calls the draw that wins them the
+match. A real player also weighs what a draw is worth in earlier games and, in
+either format, how much they need to win by.
 
-No retraining of the value net. Match formats in `game.js`: N games by total
-score (default 6; ties by games won, then two more games or a draw) and race to
-a target (default 21); only the winner scores, by the margin.
+**Round 1 (2026-11-11, shelved):** equity table + a margin-spread lookup fitted on
+self-play: 6-game matches 49.0% (95% CI 47.7..50.4), race to 21 50.1%
+(48.2..52.0). The spread model could not tell risky from safe moves of equal value;
+a frozen-trunk spread head was no better (near-equal moves' spreads differed by
+0.017 pts). The untried route was a spread target trained into the whole net.
+`match.js` (equity tables for both formats, ties included) is kept from it.
 
-1. **Outcome distribution.** Winner and margin by starter from sum7 self-play
-   (the layout comparison's games, or a fresh 5,000 on GitHub).
-2. **Match equity table.** A DP giving P(win match) per state. Games mode:
-   games left, score difference, wins difference, next starter. Race mode: both
-   scores, next starter. Output `match_equity.json`, built by a Python script
-   with a node check that both read the same numbers.
-3. **Margin distribution per position.** Prototype: a lookup of the final-margin
-   distribution by net value and pieces left, fitted on self-play, judged by
-   held-out log-loss. Later, if worth it: a distribution head on the frozen
-   trunk (value output unchanged).
-4. **Move choice.** `local_agent.js` passes the match state; `agent.js` rescores
-   the candidates the search keeps by sum over margins of P(margin) x table
-   value. The endgame lookahead and the bank-the-most rule use the table with
-   their exact probabilities. Outside a match nothing changes. The hint uses the
-   same path.
-5. **Python twin and test.** Match-aware vs plain, same net, whole matches on
-   GitHub (5,000 per format), counting match wins. Pass = CI clears 0. JS = Python
-   fixture as for the lookahead.
-6. **Recorder.** Flag games played with it, so stats do not mix.
-7. **Ship.** A major feature: stage on `testing`, then `main`.
+**Stopgap rule (session branch claude/laughing-fermi-96l549, not shipped):**
+games mode, last game only. If a drawn game wins the mover the match, call it at
+once; if it loses it, never call one, never leave the opponent able to, and in
+the last 3 rounds before they could, bank if any pair does, else keep the pairs
+with the best chance to bank next turn. Race mode: no change (a draw there scores
+nothing and never decides the match). CLAUDE.md "MATCH AWARENESS, BASIC" has the
+details and the stub-net check.
 
-Expected: a small overall gain, concentrated in the last game or two and in
-race-to-21. Not yet measurable from anything on file.
+**Both match formats throughout.** N games by total score: a game can be the last,
+a draw there can decide the match, earlier draws use up a game (good for the
+leader); ties by games won, then two more games or a drawn match. Race to a
+target: no last game, a draw delays and passes the start (first player's edge
+~+0.28 pts), and the margin matters most (at 18-15 in a race to 21 a win by 3 ends
+it, by 12 is no better).
+
+### Steps
+
+0. **Training branch on the 6-round draw rule.** `game.py`
+   `NO_SAVE_TURNS_FOR_DRAW` 10 -> 6, so self-play, labels, playouts, arenas and CI
+   replays play the rule the game plays. The net's no-save INPUT scale stays /10
+   (every current net was trained on it; new runs warm-start from them; the app's
+   features_v2.js needs no change). Started 2026-12-18.
+1. **Test set + baseline (about 1 day, GitHub).** Stalled / fortress positions
+   (self-play with the no-save count at 0-5, plus owner's three fortress draws of
+   2026-12-03, `lab/draws/`), in both formats at several score states. One side
+   needs to avoid a draw, the other calls it whenever it can. Play out many times
+   with the stopgap rule on and off: draw rate and match-win rate. If the rule
+   already brings fortress draws near zero, the draw part stops here.
+2. **Outcome head (3-5 days).** A second output beside the value: P(a draw becomes
+   callable before the game ends) and the chances of each final margin -12..+12 if
+   play goes on (25 classes). Labels from playouts with the fast one-ply policy,
+   run to the end with nobody calling a draw, recording whether a draw became
+   callable and the final margin; many per position. Data: generated stalls plus a
+   large share of ordinary positions. Frozen trunk first (cheap; tells whether the
+   net already separates moves), then the whole net if needed, gated by a match
+   showing normal play no worse. Must beat a lookup baseline (no-save count, seal
+   on the board).
+3. **Match layer (about 1 day).** In a match, a move's value = P x (match equity
+   after a draw) + (1 - P) x sum over margins of q(m) x equity(m), from `match.js`'s
+   tables. Outside a match nothing changes. Keep the two exact rules (never leave
+   the opponent a callable draw when a draw loses the match; call it at once when
+   it wins it). Python twin + JS = Python fixture.
+4. **Measure (about 2 days, GitHub).** The test set (rule vs rule + head); whole
+   matches in both formats vs today's agent, 5,000 each, match wins counted per
+   format; whether the margin chances separate near-equal moves better than 0.017.
+   If the margin part does not help, keep only the draw part.
+5. **Ship.** ONNX with two outputs; the sidecar says so and infer.js reads the
+   second output only then (older nets fall back to the rule); stage on `testing`.
+
+### Why these choices
+
+- **An outcome head, not match-score inputs.** The value, and so all normal play,
+  stays as it is; one set of labels whatever the match; the net predicts how this
+  game ends and the match rules say what each ending is worth (as backgammon
+  programs do). A match-score input would make the net learn every match state
+  from rare examples, with labels that conflict across states.
+- **Label "draw becomes callable", not "draw is called".** Calling is a match
+  decision; becoming callable is a fact about the position.
+- **Playout labels, not the exact2 teacher.** A draw arrives 6 rounds (12 turns)
+  out; the teacher sees two turns.
+- **Generated positions mixed with ordinary ones.** Stalls are rare in play (a draw
+  was callable at 6 rounds in 13 of owner's 365 games), and the head must not see
+  draws everywhere.
+- **Equity units, not margin units.** With the margin chances the layer counts
+  match-win chance directly; no made-up value for a draw.
+- **Keep the exact rules.** Certainties from the rules need no estimate.
+- **Expected gain is small overall** (round 1's matches were level), concentrated
+  in fortress / last-game spots and in races near the target.
 
 ## E. Players
 
