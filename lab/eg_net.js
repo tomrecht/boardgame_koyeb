@@ -21,13 +21,27 @@ async function loadNet(layout) {
                    scales: meta.input_scales || null };
     // ORT_THREADS=1 for one process per core (default: ORT's own choice)
     const so = process.env.ORT_THREADS ? { intraOpNumThreads: +process.env.ORT_THREADS, interOpNumThreads: 1 } : {};
-    const session = await ort.InferenceSession.create(path.join(ROOT, meta.onnx), so);
+    // NET_ONNX: a two-output file (lab/match/export_head.py) in place of the shipped one
+    const session = await ort.InferenceSession.create(process.env.NET_ONNX || path.join(ROOT, meta.onnx), so);
     async function score(snaps, player) {
         const encoded = snaps.map(s => enc.encode(sd, s, player || s.current_player, opts));
         const out = await session.run(Infer.collate(ort, encoded));
         return Array.from(out[session.outputNames[0]].data);
     }
-    return { sd, meta, score, source: meta.source };
+    /* The outcome head's 26 probabilities (margin -12..12, then draw), or null. */
+    async function outcome(snaps, player) {
+        if (!session.outputNames.includes('outcome')) return null;
+        const encoded = snaps.map(s => enc.encode(sd, s, player || s.current_player, opts));
+        const out = await session.run(Infer.collate(ort, encoded));
+        const L = out.outcome.data, res = [];
+        for (let i = 0; i < snaps.length; i++) {
+            const z = Array.from(L.slice(i * 26, i * 26 + 26)), mx = Math.max(...z);
+            const ex = z.map(x => Math.exp(x - mx)), t = ex.reduce((a, b) => a + b, 0);
+            res.push(ex.map(x => x / t));
+        }
+        return res;
+    }
+    return { sd, meta, score, outcome, source: meta.source };
 }
 
 const W = JSON.parse(fs.readFileSync(path.join(ROOT, 'heuristic_weights.json'), 'utf8'));

@@ -5,7 +5,14 @@
  *     ORT_NODE=<dir with onnxruntime-node> node lab/match/match_play.js model.json out.jsonl
  *         <matches> <seed_base> <mode games|race> <target> [layout=sum7]
  * One line per match: {seed, aWhite, winner: 'A'|'B'|'draw', games, scoreA, scoreB, decisions, changed}.
- * `changed` = turns where A's match-aware pick differed from its plain pick. */
+ * `changed` = turns where A's match-aware pick differed from its plain pick.
+ * Since 2026-12-18 (ROADMAP D round 2): the no-save counter runs and a called
+ * draw ends the game; BOTH sides get the app's draw stake (game.js
+ * matchDrawStake: last game of an N-games match); AWARE=head scores A's ranked
+ * pairs by the outcome head (NET_ONNX = a two-output file) and the match table,
+ * leaving the plain pick unless another is better by more than HEAD_THRESH
+ * (match-win probability, default 0.01); AWARE=margin is round 1's model;
+ * AWARE=none plays A plain too (a control). */
 const fs = require('fs');
 const path = require('path');
 const { ROOT, staticFor } = require('../eg_common.js');
@@ -18,6 +25,16 @@ const [modelPath, outp, nStr, baseStr, mode = 'games', targetStr = '6', layout =
 const model = JSON.parse(fs.readFileSync(modelPath, 'utf8'));
 const N = +nStr, BASE = +baseStr, TARGET = +targetStr;
 const MAX_TURNS = 300;
+const AWARE = process.env.AWARE || 'margin';
+const THRESH = +(process.env.HEAD_THRESH || 0.01);
+
+function drawStake(m, color) {       // game.js matchDrawStake
+    if (!m || m.mode !== 'games' || m.over || m.gamesPlayed !== m.target - 1) return 0;
+    const opp = color === 'white' ? 'black' : 'white';
+    const d = m[color + 'Score'] - m[opp + 'Score'];
+    if (d) return Math.sign(d);
+    return Math.sign(m[color + 'Wins'] - m[opp + 'Wins']);
+}
 
 function rng(seed) {            // mulberry32
     return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0;
@@ -32,9 +49,11 @@ async function choosePair(net, e, matchState, aware) {
     const moves = e.getValidMoves();
     if (!moves.length) return { pair: null };
     const base = { difficulty: 1.0, snapshot: (eng) => eng.snapshot(),
-                   score: async (snaps) => net.score(snaps, player) };
+                   score: async (snaps) => net.score(snaps, player),
+                   drawStake: drawStake(matchState, player) };
     const plain = await A.selectMovePair(e, W, moves, player, base);
-    if (!aware) return { pair: plain };
+    if (!aware || AWARE === 'none') return { pair: plain };
+    if (AWARE === 'head') return headPair(net, e, matchState, player, base, plain);
     const ranked = await A.selectMovePair(e, W, e.getValidMoves(), player, Object.assign({}, base, { returnScores: true }));
     if (!Array.isArray(ranked) || !ranked.length || !ranked[0].pair) return { pair: plain };
     const phases = ranked.map(r => {
@@ -48,6 +67,34 @@ async function choosePair(net, e, matchState, aware) {
     const i = M.chooseByEquity(ranked, eq, model, phases, A.SCORE_SCALE, (p) => A.isDraw(p[0]));
     const pair = A.dedupeSavePair(ranked[i].pair);
     const key = (p) => JSON.stringify(p);
+    return { pair, changed: key(pair) !== key(plain) };
+}
+
+async function headPair(net, e, matchState, player, base, plain) {
+    const ranked = await A.selectMovePair(e, W, e.getValidMoves(), player, Object.assign({}, base, { returnScores: true }));
+    if (!Array.isArray(ranked) || ranked.length < 2 || !ranked[0].pair) return { pair: plain };
+    const key = (p) => JSON.stringify(A.dedupeSavePair(p));
+    const snaps = [], idx = [];
+    ranked.forEach((r, i) => {
+        if (r.score === Infinity || A.isDraw(r.pair[0])) return;
+        const root = e.moves.length;
+        for (const m of r.pair) if (!A.isPass(m) && !A.isDraw(m)) e.applyMove(m, false);
+        snaps.push(e.snapshot()); idx.push(i);
+        while (e.moves.length > root) e.undoLastMove();
+    });
+    const P = snaps.length ? await net.outcome(snaps, player) : [];
+    const eq = M.equityTable(matchState, player, model);
+    const E = ranked.map(r => r.score === Infinity ? 1 : A.isDraw(r.pair[0]) ? eq.get(0) : null);
+    idx.forEach((i, j) => {
+        let v = P[j][25] * eq.get(0);
+        for (let k = 0; k < 25; k++) if (k !== 12) v += P[j][k] * eq.get(k - 12);
+        E[i] = v / (1 - P[j][12]);
+    });
+    const pi = ranked.findIndex(r => key(r.pair) === key(plain));
+    let bi = 0;
+    E.forEach((v, i) => { if (v > E[bi]) bi = i; });
+    if (pi >= 0 && !(E[bi] > E[pi] + THRESH)) return { pair: plain };
+    const pair = A.dedupeSavePair(ranked[bi].pair);
     return { pair, changed: key(pair) !== key(plain) };
 }
 
@@ -66,8 +113,11 @@ async function playGame(net, sd, R, starter, matchState, awareColor, stats) {
         const aware = e.currentPlayer === awareColor;
         const r = await choosePair(net, e, matchState, aware);
         if (aware) { stats.decisions++; if (r.changed) stats.changed++; }
+        if (r.pair && r.pair.some(m => A.isDraw(m))) { stats.calledDraws = (stats.calledDraws || 0) + 1; return ['draw', 0]; }
         if (r.pair) for (const m of r.pair) if (!A.isPass(m) && !A.isDraw(m)) e.applyMove(m, false);
+        e.updateNoSaveCounter();
         e.switchTurn();
+        e.stages.white = e.getGameStage('white'); e.stages.black = e.getGameStage('black');
     }
     return ['draw', 0];
 }
