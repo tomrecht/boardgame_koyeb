@@ -270,7 +270,14 @@ value; the stopgap rule's +3.4 is all there is from this route.
 **Whole matches (draw-only variant; A = rule + head layer vs B = rule only, colour-swapped pairs).**
 6-game matches, all 2,000 (GitHub run 50272930495): **A wins 50.4% (95% CI
 49.6..51.3)**; A's pick differed from B's on 573 of 351,961 turns (0.2%) -- the
-layer almost never acts in whole matches; 280 draws were called in them. Race to 21 (run 50272950363), first 700: **A wins 50.3% (95% CI 49.4..51.2)**; picks differed on 90 of 343,093 turns. `fort_play.js` arm `head` (rule + pick the pair with the
+layer almost never acts in whole matches; 280 draws were called in them. Race to 21 (run 50272950363; 1,300 matches -- some shards hit the 6-hour job
+limit): **A wins 50.3% (95% CI 49.7..50.9)**; picks differed on 147 of 636,875 turns.
+
+**Verdict (2026-12-18): the frozen-trunk head adds nothing** -- not in fortresses,
+not in whole matches of either format. Keep the stopgap rule (on main, on
+probation). Not pursued without owner's go-ahead: fine-tuning the whole net with
+the head (the only route left that could teach the trunk the way out of a
+fortress). `fort_play.js` arm `head` (rule + pick the pair with the
 highest head P(win) when it beats the rule's pick by > 0.01); whole matches
 (`match_play.js AWARE=head`, A = rule + head layer vs B = rule only, both
 formats, 2,000 matches each, GitHub runs 50269481364 games-6 / 50269500315
