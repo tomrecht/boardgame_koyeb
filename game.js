@@ -6783,18 +6783,16 @@ function updateNoSaveDisplay() {
     if (!scene || !scene.game || !scene.impasseText) return;
     const game = scene.game;
 
-    // Show the counter once both players are past the opening, OR always when
-    // in sandbox (which doesn't track game stages). Never during the tutorial --
-    // its steps reach the endgame, where this would otherwise appear.
-    const show = !_tut.active && (window.setupMode || game.bothInMidgame());
+    // Show the counter only while the stalemate clock runs (all of a side
+    // sealed; owner, 2026-12-18), OR always in sandbox. Never during the tutorial.
+    const clock = game.sealStart >= 0 ? (game.noSaveTurns || 0) - game.sealStart : -1;
+    const show = !_tut.active && (window.setupMode || clock >= 0);
     if (!show) {
         scene.impasseText.setVisible(false);
         scene.callDrawButton.setHudVisible(false);
         return;
     }
 
-    // The stalemate clock once it runs (all of a side sealed), else the plain count.
-    const clock = game.sealStart >= 0 ? (game.noSaveTurns || 0) - game.sealStart : -1;
     scene.impasseText
         .setText(clock >= 0 ? `Stalemate clock: ${clock} of ${NO_SAVE_TURNS_FOR_DRAW} rounds`
                             : `Rounds with no save: ${game.noSaveTurns}`)
