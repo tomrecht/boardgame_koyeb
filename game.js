@@ -3558,6 +3558,7 @@ function _hintGameState(game) {
     // gs.firstMove comes from getGameState (_turnFirstMove).
     gs.difficulty = 1.0;
     gs.drawStake = matchDrawStake(gs.currentTurn);
+    gs.drawValue = matchDrawValue(gs.currentTurn, game);
     gs._sig = _hintSig(game);
     return gs;
 }
@@ -5118,6 +5119,30 @@ function matchDrawStake(color) {
     const sgn = color === 'white' ? 1 : -1;
     const d = sgn * (m.whiteScore - m.blackScore), w = sgn * (m.whiteWins - m.blackWins);
     return d ? Math.sign(d) : Math.sign(w);
+}
+// What a drawn game is worth to `color`, in points (-12..12; owner, 2026-12-18):
+// the game margin that gives the same chance of winning the match as a draw
+// (match.js drawEquivalent, from the match score and the outcome model that
+// local_agent.js loads). null outside a match. Without match.js or its model,
+// the last-game stake as +-12.
+const _drawValueCache = new Map();
+function matchDrawValue(color, game) {
+    const m = matchTracker;
+    if (!m || m.over || (m.mode === 'games' && m.gamesPlayed >= m.target)) return null;
+    const Q = window.QMatch, model = window.QMatchModel;
+    const stake = matchDrawStake(color);
+    if (!Q || !model) return stake ? 12 * stake : null;
+    let phase = 24;
+    try { phase = 24 - game.whiteSavedRack.pieces.length - game.blackSavedRack.pieces.length; } catch (e) {}
+    const key = [m.mode, m.target, m.tieRule, m.gamesPlayed, m.whiteScore, m.blackScore,
+                 m.whiteWins, m.blackWins, m.firstStarter, color, phase].join(',');
+    if (!_drawValueCache.has(key)) {
+        let v = stake ? 12 * stake : null;
+        try { v = Q.drawEquivalent(Q.equityTable(m, color, model), model, phase); } catch (e) { }
+        if (_drawValueCache.size > 200) _drawValueCache.clear();
+        _drawValueCache.set(key, v);
+    }
+    return _drawValueCache.get(key);
 }
 // Bottom score line while a match is active (null otherwise).
 function matchScoreLine() {
@@ -11603,7 +11628,8 @@ function getAgentMoves(gameState) {
     if (_gamePausedByCard()) { _agentTurnHeld = true; return Promise.resolve(); }
     // difficulty 1 = full strength (argmax); lower = more top-p sampling (weaker)
     gameState = Object.assign({}, gameState, { difficulty: getAIDifficulty(),
-                                               drawStake: matchDrawStake(gameState.currentTurn) });
+                                               drawStake: matchDrawStake(gameState.currentTurn),
+                                               drawValue: matchDrawValue(gameState.currentTurn, _currentGame()) });
     // Which game asked. Starting a new game while the computer is thinking used
     // to let the reply land on the board that replaced it, applying moves for
     // pieces that no longer exist.

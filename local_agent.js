@@ -166,6 +166,12 @@ const LocalAgent = (function () {
             ]);
             applyGoalLayout(sd);
             staticData = sd;
+            // Match awareness: match.js + its outcome model (optional: without
+            // them game.js falls back to the last-game rule).
+            try {
+                await loadScript('match.js');
+                window.QMatchModel = await getJSON('match_model_sum7.json');
+            } catch (e) { console.log('[local-ai] no match model: ' + e); }
             weights = w;
             graph = window.buildGraph(staticData);
 
@@ -348,6 +354,7 @@ const LocalAgent = (function () {
         const pair = await window.selectMovePair(engine, weights, moves, player, Object.assign({
             difficulty: gs.difficulty === undefined ? 1.0 : gs.difficulty,
             drawStake: gs.drawStake || 0,       // match awareness (game.js matchDrawStake)
+            drawValue: (gs.drawValue === undefined) ? null : gs.drawValue,   // game.js matchDrawValue
             snapshot: (eng) => eng.snapshot(),
             // One batched call per turn, as the search intends.
             // Yield to the browser before every network batch: the search runs on

@@ -384,6 +384,11 @@ function leaveTurn(engine, saved) {
    banking next turn a pair may be and still be kept. */
 const DRAW_WINDOW = 3;
 const DRAW_P_SLACK = 0.05;
+// drawValue (points) at or beyond which the hard last-game rules apply, and how
+// far below the best pair's value a draw must be (points) before the soft rule
+// also works towards a save in the last DRAW_WINDOW rounds.
+const DRAW_SURE = 11;
+const DRAW_PRESS_PTS = 2;
 
 /* From the position after our pair: the chance (over the 21 rolls) that on
    our NEXT turn we can bank a piece or block-save, i.e. reset the no-save
@@ -502,6 +507,8 @@ async function selectWithLookahead(engine, W, moves, player, o) {
     if (ranked[0].score === Infinity) return o.returnScores ? ranked : ranked[0].pair;
     const drawPair = [DRAW, PASS];
     const drawLegal = ranked.some(r => isDraw(r.pair[0]));
+    // A draw's value: 0, or in a match what selectMovePair scored it at.
+    const drawScore = drawLegal ? ranked.find(r => isDraw(r.pair[0])).score : 0.0;
     const scored = ranked.filter(r => !isDraw(r.pair[0]));
     if (!scored.length) return o.returnScores ? ranked : (drawLegal ? drawPair : [PASS, PASS]);
 
@@ -548,12 +555,12 @@ async function selectWithLookahead(engine, W, moves, player, o) {
 
     if (o.returnScores) {
         const out = vals.map((v, i) => ({ score: v, pair: cands[i] }));
-        if (drawLegal) out.push({ score: 0.0, pair: drawPair });
+        if (drawLegal) out.push({ score: drawScore, pair: drawPair });
         out.sort((a, b) => (b.score - a.score) || cmpPairKey(a.pair, b.pair));
         return out;
     }
     if (cands.length === 1 && !drawLegal) return dedupeSavePair(cands[0]);
-    if (drawLegal && 0.0 >= Math.max(...vals)) return drawPair;
+    if (drawLegal && drawScore >= Math.max(...vals)) return drawPair;
     let best = pickMoveIndex(vals, o.difficulty, o.rand);
     const top = vals[best];
     const tied = [];
@@ -663,6 +670,7 @@ async function ccReplyValue(engine, W, opp, d1, d2, winValue, o) {
     const r = await selectMovePair(engine, W, moves, opp, Object.assign({}, o, {
         returnScores: true, closeCall: false, lookahead: false, difficulty: null,
         _rankOut: null, score: o.scoreFor(opp), drawStake: -(o.drawStake || 0),
+        drawValue: (o.drawValue === null || o.drawValue === undefined) ? null : -o.drawValue,
     }));
     if (!Array.isArray(r) || !r.length || r[0].pair === undefined) return 0.0;
     const best = Math.max(...r.map(x => x.score));
@@ -773,19 +781,26 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
         closeCall: false, closeCallT: 3, closeCallK: 3,
         closeCallBudgetMs: 1500, closeCallMaxReplies: Infinity, closeCallStats: null,
         closeCallGuardMs: Infinity, closeCallCapMs: Infinity,
-        scoreFor: null, _rankOut: null, drawStake: 0,
+        scoreFor: null, _rankOut: null, drawStake: 0, drawValue: null,
     }, opts);
     const score = o.score;
 
-    // MATCH AWARENESS (owner, 2026-12-18), last game of a match only; game.js
-    // sets drawStake from the mover's side: +1 = a drawn game wins the mover
-    // the match (call it as soon as it is legal), -1 = it loses the match
-    // (never call one, and below: never leave the opponent able to).
-    const stake = o.drawStake || 0;
-    if (stake > 0 && moves.some(isDraw))
-        return o.returnScores ? [{ score: 0.0, pair: [DRAW, PASS] }] : [DRAW, PASS];
-    if (stake < 0) moves = moves.filter(m => !isDraw(m));
-    const avoidDraw = stake < 0;
+    // MATCH AWARENESS (owner, 2026-12-18). drawValue = what a drawn game is
+    // worth to the mover, in points (-12..12; match.js drawEquivalent, from the
+    // match score; null outside a match). The old last-game drawStake +-1 reads
+    // as +-12. At +-12 (|v| >= DRAW_SURE) the hard rules: call a draw as soon
+    // as it is legal / never call one and never leave the opponent able to.
+    // Between them (earlier games, races) the soft ones below: a draw is scored
+    // at its value, and a pair after which the opponent could call one is worth
+    // no more than it.
+    const dv = (o.drawValue === null || o.drawValue === undefined)
+        ? (o.drawStake ? 12 * Math.sign(o.drawStake) : null) : o.drawValue;
+    if (dv !== null && dv >= DRAW_SURE && moves.some(isDraw))
+        return o.returnScores ? [{ score: SCORE_SCALE, pair: [DRAW, PASS] }] : [DRAW, PASS];
+    if (dv !== null && dv <= -DRAW_SURE) moves = moves.filter(m => !isDraw(m));
+    const avoidDraw = dv !== null && dv <= -DRAW_SURE;
+    const softDraw = dv !== null && !avoidDraw && dv < DRAW_SURE;
+    const drawScore = dv === null ? 0.0 : dv / 12 * SCORE_SCALE;   // a draw, in score units
 
     if (o.lookahead && !o._inLookahead && (opponentNearFinish(engine, player)
             || (o.lookaheadSelf && selfNearFinish(engine, player))))
@@ -928,7 +943,7 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
 
     // --- Encode only the kept candidates --------------------------------
     if (o.prefilter) {
-        if (!scored.length) return drawLegal ? (o.returnScores ? [{ score: 0, pair: drawPair }] : drawPair)
+        if (!scored.length) return drawLegal ? (o.returnScores ? [{ score: drawScore, pair: drawPair }] : drawPair)
                                              : [PASS, PASS];
         // Save pairs are exempt from the heuristic cull: the heuristic can
         // undervalue a save against a flashier non-save, which would drop it
@@ -953,7 +968,7 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
         }
     }
 
-    if (!moveKeys.length) return drawLegal ? (o.returnScores ? [{ score: 0, pair: drawPair }] : drawPair)
+    if (!moveKeys.length) return drawLegal ? (o.returnScores ? [{ score: drawScore, pair: drawPair }] : drawPair)
                                            : [PASS, PASS];
 
     // One candidate and no draw to weigh it against: the argmax is already
@@ -1017,6 +1032,38 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
         }
     }
 
+    // Match, a draw neither decides nor is indifferent (owner, 2026-12-18):
+    // a pair after which the opponent could call one is worth at most the
+    // draw (they call when it suits them); and if a draw is DRAW_PRESS_PTS
+    // below the best pair, work towards a save in the last DRAW_WINDOW rounds
+    // as the hard rule does.
+    if (softDraw && engine.sealStart >= 0) {
+        const T = _AG.ENGINE_NO_SAVE_TURNS_FOR_DRAW;
+        if (engine.clockAfterTurn() >= T - DRAW_WINDOW) {
+            const press = Math.max(...finalScores) - drawScore >= DRAW_PRESS_PTS / 12 * SCORE_SCALE;
+            const after = moveKeys.map(pr => {
+                const base = engine.moves.length;
+                for (const m of pr) if (!isPass(m)) engine.applyMove(m, false);
+                const r = { callable: engine.clockAfterTurn() >= T,
+                            reset: engine.noSaveCountAfterTurn() < 0, p: 0 };
+                if (press && !r.callable && !r.reset) r.p = pSaveNextTurn(engine, player);
+                while (engine.moves.length > base) engine.undoLastMove();
+                return r;
+            });
+            after.forEach((r, i) => { if (r.callable) finalScores[i] = Math.min(finalScores[i], drawScore); });
+            if (press) {
+                const pick = (f) => { const k = after.map((r, i) => f(r) ? i : -1).filter(i => i >= 0);
+                                      if (k.length) { keepOnly(k); const a2 = k.map(i => after[i]); after.splice(0, after.length, ...a2); } };
+                pick(r => !r.callable);
+                if (after.some(r => r.reset)) pick(r => r.reset);
+                else {
+                    const best = Math.max(...after.map(r => r.p));
+                    if (best > 0) pick(r => r.p >= best - DRAW_P_SLACK);
+                }
+            }
+        }
+    }
+
     // Lost whatever happens: keep only the pairs that bank the most (see
     // opponentWinsNextTurnRegardless). Everything below -- argmax, ties,
     // difficulty, the draw check, a hint's ranking -- then chooses among those.
@@ -1030,7 +1077,7 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
 
     if (o.returnScores || o._rankOut) {
         const ranked = finalScores.map((s, i) => ({ score: s, pair: moveKeys[i] }));
-        if (drawLegal) ranked.push({ score: 0.0, pair: drawPair });
+        if (drawLegal) ranked.push({ score: drawScore, pair: drawPair });
         ranked.sort((a, b) => (b.score - a.score) || cmpPairKey(a.pair, b.pair));
         if (o.returnScores) return ranked;
         o._rankOut.push(...ranked);     // the close-call search's view of this ranking
@@ -1038,10 +1085,10 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
 
     let bestIdx = 0;
     for (let i = 1; i < finalScores.length; i++) if (finalScores[i] > finalScores[bestIdx]) bestIdx = i;
-    // A draw's true value is exactly 0 in these units. Compared against the true
-    // best, not a difficulty-sampled pick, so a lower difficulty never makes the
-    // agent resign a game it should not.
-    if (drawLegal && 0.0 >= finalScores[bestIdx]) return drawPair;
+    // A draw's true value is exactly 0 in these units (in a match, drawScore).
+    // Compared against the true best, not a difficulty-sampled pick, so a lower
+    // difficulty never makes the agent resign a game it should not.
+    if (drawLegal && drawScore >= finalScores[bestIdx]) return drawPair;
 
     bestIdx = pickMoveIndex(finalScores, o.difficulty, o.rand);
 
