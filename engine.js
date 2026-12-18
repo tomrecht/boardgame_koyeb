@@ -29,11 +29,10 @@ const ENGINE_NUM_PIECES = 12;
 // declares `const NO_SAVE_TURNS_FOR_DRAW` at top level too, so loading this
 // file into the game page (step 7) redeclared it and killed engine.js outright,
 // leaving `Engine` undefined and the local agent unreachable with no error the
-// page could see. Nothing reads this value; it is kept as documentation.
+// page could see. Rounds on the STALEMATE CLOCK before a draw is callable
+// (owner, 2026-12-18, on probation): the clock starts when ALL of one side's
+// remaining pieces are sealed, and only a save stops it.
 const ENGINE_NO_SAVE_TURNS_FOR_DRAW = 6;
-// Without a sealed piece a draw is callable only after this many (game.py's
-// NO_SAVE_TURNS_FOR_DRAW_ANY; owner, 2026-12-18, on probation).
-const ENGINE_NO_SAVE_TURNS_FOR_DRAW_ANY = 15;
 
 class Engine {
     constructor(staticData) {
@@ -56,6 +55,7 @@ class Engine {
         this.firstMove = null;
         this.stages = { white: 'opening', black: 'opening' };
         this.drawCallable = false;
+        this.sealStart = -1;
         this.drawCalled = false;
         this.moves = [];
         this.lookup = new Map();
@@ -99,6 +99,8 @@ class Engine {
         // defaults as game.py's update_state does: no half-round, and the saved
         // count as it stands.
         e.halfTurns = st.half_turns || 0;
+        // The stalemate clock: the no-save count when it started, -1 if not running.
+        e.sealStart = (st.seal_start === undefined || st.seal_start === null) ? -1 : st.seal_start;
         e.lastTotalSaved = (st.last_total_saved === undefined || st.last_total_saved === null)
             ? e.racks.white_saved.length + e.racks.black_saved.length : st.last_total_saved;
         // reindex() BEFORE resolving first_move: it is what builds `lookup`, and
@@ -471,18 +473,25 @@ class Engine {
                 this.noSaveTurns = (this.noSaveTurns || 0) + 1;
             }
         }
+        if (cur > this.lastTotalSaved) this.sealStart = -1;
         this.lastTotalSaved = cur;
-        this.drawCallable = this.drawAllowed(this.noSaveTurns || 0);
+        if (this.sealStart < 0 && this.sideSealed()) this.sealStart = this.noSaveTurns || 0;
+        this.drawCallable = this.sealStart >= 0
+            && (this.noSaveTurns || 0) - this.sealStart >= ENGINE_NO_SAVE_TURNS_FOR_DRAW;
     }
 
-    /* game.py draw_allowed / piece_sealed: a draw needs n >= 6 rounds AND a
-       sealed piece -- unsaved, on the board, and cut off by enemy walls from
-       every goal it can be saved from -- or n >= 15 rounds regardless. */
-    drawAllowed(n) {
-        return n >= ENGINE_NO_SAVE_TURNS_FOR_DRAW_ANY
-            || (n >= ENGINE_NO_SAVE_TURNS_FOR_DRAW && this.anySealed());
+    /* game.py side_sealed / piece_sealed: the stalemate clock starts when ALL of
+       one side's remaining pieces (rack empty) are sealed -- each unsaved, on
+       the board, and cut off by enemy walls from every goal it can be saved
+       from. A draw is callable after 6 rounds on the clock; only a save stops it. */
+    sideSealed() {
+        for (const side of ['white', 'black']) {
+            if (this.racks[side + '_unentered'].length) continue;
+            const own = this.pieces.filter(p => p.player === side && p.rack !== 'saved');
+            if (own.length && own.every(p => this.pieceSealed(p))) return true;
+        }
+        return false;
     }
-    anySealed() { return this.pieces.some(p => this.pieceSealed(p)); }
     pieceSealed(p) {
         if (p.rack === 'saved' || p.tile < 0 || this.canBeSaved(p)) return false;
         const g = this.graph, blank = p.number > 6;
@@ -513,9 +522,16 @@ class Engine {
                 && (this.halfTurns || 0) + 1 >= 2) n += 1;
         return n;
     }
-    drawCallableAfterTurn() {
+    /* Rounds on the stalemate clock the opponent would see at the start of its
+       turn if the turn ended now (-1: not running, or a save this turn). */
+    clockAfterTurn() {
         const n = this.noSaveCountAfterTurn();
-        return n >= 0 && this.drawAllowed(n);
+        if (n < 0) return -1;
+        const s = this.sealStart >= 0 ? this.sealStart : (this.sideSealed() ? n : -1);
+        return s < 0 ? -1 : n - s;
+    }
+    drawCallableAfterTurn() {
+        return this.clockAfterTurn() >= ENGINE_NO_SAVE_TURNS_FOR_DRAW;
     }
 
     applyLastPieceRule() {
@@ -550,6 +566,7 @@ class Engine {
             current_player: this.currentPlayer,
             dice: this.dice.map(d => ({ value: d.value, used: !!d.used })),
             no_save_turns: this.noSaveTurns || 0,
+            seal_start: this.sealStart,
             game_stages: Object.assign({}, this.stages),
             pieces,
             racks: {
@@ -621,7 +638,7 @@ const moveCmp = (a, b) => {
 // classic scripts share one global lexical scope, so a bare top-level const of
 // a name another file also uses is a silent SyntaxError.
 (function () {
-    const api = { Engine, moveKey, moveCmp, ENGINE_NO_SAVE_TURNS_FOR_DRAW, ENGINE_NO_SAVE_TURNS_FOR_DRAW_ANY };
+    const api = { Engine, moveKey, moveCmp, ENGINE_NO_SAVE_TURNS_FOR_DRAW };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else Object.assign(typeof window !== 'undefined' ? window : self, api);
 })();

@@ -264,6 +264,7 @@ const LocalAgent = (function () {
             // features_v2's no-save input (A/AB nets); update_state reads the same.
             no_save_turns: gs.noSaveTurns || 0,
             half_turns: gs.halfTurnsSinceRound || 0,
+            seal_start: gs.sealStart === undefined ? -1 : gs.sealStart,
             last_total_saved: gs.lastTotalSaved,
             // The frontend owns the no-save counter; update_state adopts what it
             // reports, falling back to the threshold only when it is absent.
