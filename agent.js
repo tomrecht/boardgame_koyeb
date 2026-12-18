@@ -992,16 +992,15 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
     // bank now if any pair does, else keep the pairs with the best chance to
     // bank next turn. The net chooses among what is left.
     if (avoidDraw) {
-        // A draw needs a sealed piece at 6 rounds (or 15 rounds regardless):
-        // press from DRAW_WINDOW rounds before either while a seal is on.
-        const n0 = engine.noSaveCountAfterTurn();
-        const T = _AG.ENGINE_NO_SAVE_TURNS_FOR_DRAW, TA = _AG.ENGINE_NO_SAVE_TURNS_FOR_DRAW_ANY;
-        const press = n0 >= 0 && (n0 >= TA - DRAW_WINDOW || (n0 >= T - DRAW_WINDOW && engine.anySealed()));
+        // A draw needs 6 rounds on the stalemate clock (started when all of a
+        // side's pieces are sealed): press from DRAW_WINDOW rounds before.
+        const T = _AG.ENGINE_NO_SAVE_TURNS_FOR_DRAW;
+        const press = engine.clockAfterTurn() >= T - DRAW_WINDOW;
         const after = moveKeys.map(pr => {
             const base = engine.moves.length;
             for (const m of pr) if (!isPass(m)) engine.applyMove(m, false);
-            const n = engine.noSaveCountAfterTurn();
-            const r = { callable: n >= 0 && engine.drawAllowed(n), reset: n < 0, p: 0 };
+            const c = engine.clockAfterTurn();
+            const r = { callable: c >= T, reset: engine.noSaveCountAfterTurn() < 0, p: 0 };
             if (press && !r.callable && !r.reset) r.p = pSaveNextTurn(engine, player);
             while (engine.moves.length > base) engine.undoLastMove();
             return r;
