@@ -3554,6 +3554,7 @@ function _hintGameState(game) {
     (gs.boardPieces || []).forEach(bp => { delete bp.reachableBySum; });
     // gs.firstMove comes from getGameState (_turnFirstMove).
     gs.difficulty = 1.0;
+    gs.drawStake = matchDrawStake(gs.currentTurn);
     gs._sig = _hintSig(game);
     return gs;
 }
@@ -5101,6 +5102,19 @@ function recordMatchGame(winner, score) {
         }
     }
     return m.over;
+}
+// Match awareness (owner, 2026-12-18): what a DRAWN game means for `color` in
+// the last game of an N-games match. +1 = it wins them the match (ahead on
+// points, or level on points and ahead on games won), -1 = it loses them the
+// match, 0 = no stake (not a match, race mode, an earlier game, or all level:
+// then a draw extends or draws the match, roughly a coin flip). The agent calls
+// a draw at once on +1, and on -1 never calls one nor lets the opponent.
+function matchDrawStake(color) {
+    const m = matchTracker;
+    if (!m || m.over || m.mode !== 'games' || m.gamesPlayed !== m.target - 1) return 0;
+    const sgn = color === 'white' ? 1 : -1;
+    const d = sgn * (m.whiteScore - m.blackScore), w = sgn * (m.whiteWins - m.blackWins);
+    return d ? Math.sign(d) : Math.sign(w);
 }
 // Bottom score line while a match is active (null otherwise).
 function matchScoreLine() {
@@ -11532,7 +11546,8 @@ function getAgentMoves(gameState) {
     // behind it. Resumed by _resumeHeldAgentTurn when the last card goes.
     if (_gamePausedByCard()) { _agentTurnHeld = true; return Promise.resolve(); }
     // difficulty 1 = full strength (argmax); lower = more top-p sampling (weaker)
-    gameState = Object.assign({}, gameState, { difficulty: getAIDifficulty() });
+    gameState = Object.assign({}, gameState, { difficulty: getAIDifficulty(),
+                                               drawStake: matchDrawStake(gameState.currentTurn) });
     // Which game asked. Starting a new game while the computer is thinking used
     // to let the reply land on the board that replaced it, applying moves for
     // pieces that no longer exist.

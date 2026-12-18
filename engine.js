@@ -472,6 +472,19 @@ class Engine {
         this.drawCallable = (this.noSaveTurns || 0) >= ENGINE_NO_SAVE_TURNS_FOR_DRAW;
     }
 
+    /* The no-save count the opponent would see at the start of its turn if
+       the turn ended now (updateNoSaveCounter's arithmetic, no mutation); -1
+       when a save this turn resets it. */
+    noSaveCountAfterTurn() {
+        const cur = this.racks.white_saved.length + this.racks.black_saved.length;
+        if (cur > this.lastTotalSaved) return -1;
+        let n = this.noSaveTurns || 0;
+        if (!this.racks.white_unentered.length && !this.racks.black_unentered.length
+                && (this.halfTurns || 0) + 1 >= 2) n += 1;
+        return n;
+    }
+    drawCallableAfterTurn() { return this.noSaveCountAfterTurn() >= ENGINE_NO_SAVE_TURNS_FOR_DRAW; }
+
     applyLastPieceRule() {
         for (const player of ['white', 'black']) {
             // Stage computed FRESH (game.py's twin says why): `stages` is not

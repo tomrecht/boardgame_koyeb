@@ -346,6 +346,7 @@ const LocalAgent = (function () {
         if (!moves.length) return null;
         const pair = await window.selectMovePair(engine, weights, moves, player, Object.assign({
             difficulty: gs.difficulty === undefined ? 1.0 : gs.difficulty,
+            drawStake: gs.drawStake || 0,       // match awareness (game.js matchDrawStake)
             snapshot: (eng) => eng.snapshot(),
             // One batched call per turn, as the search intends.
             // Yield to the browser before every network batch: the search runs on

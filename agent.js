@@ -29,6 +29,7 @@ const DRAW = { piece: null, lone: 1, dest: 1, roll: 1 };
 const isPass = (m) => m.piece === null && m.lone === 0;
 const isDraw = (m) => m.piece === null && m.lone === 1;
 const isSave = (m) => m.piece !== null && m.dest === 'save';
+const isBlockSave = (m) => m.piece !== null && m.dest === 0 && m.roll === 0;
 
 /* Where every piece sits: tile index, -2 saved, -1 racked. Two pairs with the
    same key leave the board in the same state. */
@@ -378,6 +379,32 @@ function leaveTurn(engine, saved) {
     Object.assign(engine.stages, saved.stages);
 }
 
+/* Match awareness: how many rounds before the opponent could call a draw the
+   agent starts working towards a save, and how far below the best chance of
+   banking next turn a pair may be and still be kept. */
+const DRAW_WINDOW = 3;
+const DRAW_P_SLACK = 0.05;
+
+/* From the position after our pair: the chance (over the 21 rolls) that on
+   our NEXT turn we can bank a piece or block-save, i.e. reset the no-save
+   count. The opponent's move in between is ignored (it cannot touch pieces on
+   goals). Board left as found. */
+function pSaveNextTurn(engine, player) {
+    let p = 0;
+    const s1 = enterNextTurn(engine);
+    try {
+        const s2 = enterNextTurn(engine);
+        try {
+            for (const [d1, d2, w] of ROLLS_21) {
+                engine.dice[0].value = d1; engine.dice[0].used = false;
+                engine.dice[1].value = d2; engine.dice[1].used = false;
+                if (bestBanks(engine, player) > 0 || engine.getValidMoves().some(isBlockSave)) p += w;
+            }
+        } finally { leaveTurn(engine, s2); }
+    } finally { leaveTurn(engine, s1); }
+    return p;
+}
+
 /* Most of its own pieces `side`, to move with the dice as set, can bank this
    turn (0-2). Board left as found. */
 function bestBanks(engine, side) {
@@ -635,7 +662,7 @@ async function ccReplyValue(engine, W, opp, d1, d2, winValue, o) {
     const moves = engine.getValidMoves();
     const r = await selectMovePair(engine, W, moves, opp, Object.assign({}, o, {
         returnScores: true, closeCall: false, lookahead: false, difficulty: null,
-        _rankOut: null, score: o.scoreFor(opp),
+        _rankOut: null, score: o.scoreFor(opp), drawStake: -(o.drawStake || 0),
     }));
     if (!Array.isArray(r) || !r.length || r[0].pair === undefined) return 0.0;
     const best = Math.max(...r.map(x => x.score));
@@ -746,9 +773,19 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
         closeCall: false, closeCallT: 3, closeCallK: 3,
         closeCallBudgetMs: 1500, closeCallMaxReplies: Infinity, closeCallStats: null,
         closeCallGuardMs: Infinity, closeCallCapMs: Infinity,
-        scoreFor: null, _rankOut: null,
+        scoreFor: null, _rankOut: null, drawStake: 0,
     }, opts);
     const score = o.score;
+
+    // MATCH AWARENESS (owner, 2026-12-18), last game of a match only; game.js
+    // sets drawStake from the mover's side: +1 = a drawn game wins the mover
+    // the match (call it as soon as it is legal), -1 = it loses the match
+    // (never call one, and below: never leave the opponent able to).
+    const stake = o.drawStake || 0;
+    if (stake > 0 && moves.some(isDraw))
+        return o.returnScores ? [{ score: 0.0, pair: [DRAW, PASS] }] : [DRAW, PASS];
+    if (stake < 0) moves = moves.filter(m => !isDraw(m));
+    const avoidDraw = stake < 0;
 
     if (o.lookahead && !o._inLookahead && (opponentNearFinish(engine, player)
             || (o.lookaheadSelf && selfNearFinish(engine, player))))
@@ -898,7 +935,9 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
         // before the net ever saw it.
         // With the game lost, a quiet pair (see quietPair) is exempt too, or
         // the filter below would have nothing quiet left to choose from.
-        const exempt = (x) => x.pair.some(isSave) || (lossCertain && quietPair(engine, x.pair, player));
+        // Avoiding a draw, a block-save resets the no-save count too.
+        const exempt = (x) => x.pair.some(isSave) || (lossCertain && quietPair(engine, x.pair, player))
+                              || (avoidDraw && x.pair.some(isBlockSave));
         const saveScored = scored.filter(exempt);
         const otherScored = scored.filter(x => !exempt(x));
         const topPairs = saveScored.map(x => x.pair).concat(selectFiltered(otherScored, o));
@@ -944,6 +983,37 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
     {
         const keep = strands.map((x, i) => x ? -1 : i).filter(i => i >= 0);
         if (keep.length) keepOnly(keep);
+    }
+
+    // Match: a drawn game loses us the match (owner, 2026-12-18). (1) Never
+    // leave the opponent able to call one. (2) In the last DRAW_WINDOW rounds
+    // before they could, work towards a save, which resets the count (the
+    // usual case is our own fortress: a full wall, nothing banked for rounds):
+    // bank now if any pair does, else keep the pairs with the best chance to
+    // bank next turn. The net chooses among what is left.
+    if (avoidDraw) {
+        const n0 = engine.noSaveCountAfterTurn();
+        const T = _AG.ENGINE_NO_SAVE_TURNS_FOR_DRAW;
+        const press = n0 >= 0 && n0 >= T - DRAW_WINDOW;
+        const after = moveKeys.map(pr => {
+            const base = engine.moves.length;
+            for (const m of pr) if (!isPass(m)) engine.applyMove(m, false);
+            const n = engine.noSaveCountAfterTurn();
+            const r = { callable: n >= T, reset: n < 0, p: 0 };
+            if (press && !r.callable && !r.reset) r.p = pSaveNextTurn(engine, player);
+            while (engine.moves.length > base) engine.undoLastMove();
+            return r;
+        });
+        const pick = (f) => { const k = after.map((r, i) => f(r) ? i : -1).filter(i => i >= 0);
+                              if (k.length) { keepOnly(k); const a2 = k.map(i => after[i]); after.splice(0, after.length, ...a2); } };
+        pick(r => !r.callable);
+        if (press) {
+            if (after.some(r => r.reset)) pick(r => r.reset);
+            else {
+                const best = Math.max(...after.map(r => r.p));
+                if (best > 0) pick(r => r.p >= best - DRAW_P_SLACK);
+            }
+        }
     }
 
     // Lost whatever happens: keep only the pairs that bank the most (see
