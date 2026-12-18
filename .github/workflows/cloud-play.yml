@@ -72,6 +72,9 @@ jobs:
               cmd = ['node', 'self/lab/match/match_play.js', 'self/' + env.get('MATCH_MODEL', 'match_model_sum7.json'),
                      'shard.out', str(n), env['SEED_BASE'], env.get('MATCH_MODE', 'games'),
                      env.get('MATCH_TARGET', '6'), env.get('GOAL_LAYOUT', 'sum7')]
+          elif s['mode'] == 'spread':       # risk test: top-3 moves played out PLAYS times each, common dice
+              cmd = ['node', 'self/lab/match/spread_test.js', env.get('GOAL_LAYOUT', 'sum7'),
+                     'shard.out', str(n), env['SEED_BASE'], env.get('PLAYS', '64')]
           else:
               sys.exit('unknown mode ' + s['mode'])
           print('shard', k, 'seeds', env['SEED_BASE'], 'n', n, ' '.join(cmd), flush=True)
