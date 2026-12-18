@@ -250,7 +250,24 @@ draw chance, not the mean. Exported with the net as one two-output ONNX
 (`export_head.py`; value output bit-identical in node): `lab/match/two_head1.onnx`
 (lab only, the app does not load it).
 
-**Steps 3-4 running.** `fort_play.js` arm `head` (rule + pick the pair with the
+**Step 4, fortress set: the head adds nothing over the rule.** First cut
+(argmax of the head's P(win) over all candidates): 27.8% wins vs the rule's
+51.2% on the first 209 playouts -- the head ranks candidates noisily (its mean
+margin correlates 0.5-0.9 with the value across one position's candidates) and
+the argmax finds its errors. Value-anchored (`head_layer.js`: the value keeps
+the mean, candidates within a window of the best value, plain pick kept unless
+beaten by a threshold), half the set (432 paired playouts each, same dice):
+
+        draw-only (head P(draw), Gaussian margins; window 0.5, thresh 0.02)
+                  win 41.4% vs rule 42.6%: -1.2 pts (95% CI -3.8..+1.4)
+        full head (window 0.25, thresh 0.05)
+                  win 41.0% vs rule 42.6%: -1.6 pts (95% CI -5.4..+2.2)
+
+Overrides change the playout in ~30-40% of cases and net to zero. With the
+frozen trunk the head cannot find the way out of a fortress any better than the
+value; the stopgap rule's +3.4 is all there is from this route.
+
+**Whole matches running (draw-only variant).** `fort_play.js` arm `head` (rule + pick the pair with the
 highest head P(win) when it beats the rule's pick by > 0.01); whole matches
 (`match_play.js AWARE=head`, A = rule + head layer vs B = rule only, both
 formats, 2,000 matches each, GitHub runs 50269481364 games-6 / 50269500315
