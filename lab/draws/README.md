@@ -17,3 +17,13 @@ in every game (sum7 8, original 2). start adds 3 sum7 games: 5a72237d and 6f55bf
 (seal held through rounds 4-5, opened just before round 6: today's loophole) and
 6780d866 (a seal of 3 turns right after a save, then 5 open rounds; it ended in a
 called draw under the old plain rule). No game reached the 15-round backstop.
+
+## seal_last.py (2026-12-18): which seals count
+
+Sealing a side's LAST piece, or its last piece off a goal: never happened in any
+of owner's games (0 / 1,583) -- every fortress sealed TWO pieces (owner's last
+two, by the computer's four). "ALL of a side's unsaved pieces sealed (rack
+empty)" picks out exactly the fortresses: sum7 5 games with today's clock (all
+5 ended in called draws), 7 with the 'start' clock (+ 5a72237d, 6f55bf35, the
+open-before-round-6 loophole); original layout 1. It drops every midgame seal
+(eaab6a06, d9c5af0a, 02c9b9c0, 6780d866).

@@ -5,6 +5,7 @@ draw would be callable:
   today  n >= 6 and a piece sealed NOW, or n >= 15
   reset  a seal clock that counts only rounds ending with a piece sealed; a
          round without one (or a save) resets it; callable at 6, or n >= 15
+  reset5 as reset, callable at 5
   start  a clock that STARTS at the first boundary with a piece sealed after the
          last save and then counts every round until a save; callable at 6, or
          n >= 15
@@ -33,6 +34,10 @@ def first_callable(tr, rule):
             if new_round:
                 clock = clock + 1 if sealed else 0
             ok = clock >= 6
+        elif rule == 'reset5':
+            if new_round:
+                clock = clock + 1 if sealed else 0
+            ok = clock >= 5
         elif rule == 'start':
             if not started and sealed:
                 started, n_start = True, n
@@ -59,7 +64,7 @@ for rec in recs:
     res = rec['result']['winner'] if isinstance(rec.get('result'), dict) else rec.get('result')
     row = dict(id=rec['id'][:8], at=rec['at'][:10], res=res, turns=len(rec['turns']),
                maxn=max([x[0] for x in trace] or [0]))
-    for rule in ('today', 'reset', 'start'):
+    for rule in ('today', 'reset', 'start', 'reset5'):
         t, back, sealed_now = first_callable(trace, rule)
         row[rule] = t; row[rule + '_back'] = back; row[rule + '_sealed'] = sealed_now
     out.append(row)
