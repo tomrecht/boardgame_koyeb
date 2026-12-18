@@ -267,7 +267,10 @@ Overrides change the playout in ~30-40% of cases and net to zero. With the
 frozen trunk the head cannot find the way out of a fortress any better than the
 value; the stopgap rule's +3.4 is all there is from this route.
 
-**Whole matches running (draw-only variant).** `fort_play.js` arm `head` (rule + pick the pair with the
+**Whole matches (draw-only variant; A = rule + head layer vs B = rule only, colour-swapped pairs).**
+6-game matches, first 500 (GitHub run 50272930495, 6 of 20 shards): **A wins 50.2%
+(95% CI 48.8..51.6)**; A's pick differed from B's on 128 of 87,787 turns (0.1%) --
+the layer almost never acts in whole matches. Race to 21: run 50272950363, pending. `fort_play.js` arm `head` (rule + pick the pair with the
 highest head P(win) when it beats the rule's pick by > 0.01); whole matches
 (`match_play.js AWARE=head`, A = rule + head layer vs B = rule only, both
 formats, 2,000 matches each, GitHub runs 50269481364 games-6 / 50269500315
