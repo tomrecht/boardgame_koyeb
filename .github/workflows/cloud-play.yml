@@ -2,7 +2,7 @@
 # Driven by remote_play.py (train-features-v2), which uploads checkpoints to the
 # `cloud-scratch` release, dispatches this with a JSON spec, waits, and
 # concatenates the shards' outputs locally. Not meant to be started by hand.
-#   spec = {mode: label|confirm|ccmatch|relabel|quizroll|quizbest|difficulty, ckpts: [asset...], n, shards, seed_base, env: {...}}
+#   spec = {mode: label|confirm|ccmatch|relabel|quizroll|quizbest|difficulty|matchsp|matchplay|outcomesp, ckpts: [asset...], n, shards, seed_base, env: {...}}
 name: cloud-play
 on:
   workflow_dispatch:
@@ -68,6 +68,9 @@ jobs:
               cmd = ['quiz_playout.py', 'run', c[0], c[1], 'shard.out', str(n)]
           elif s['mode'] == 'matchsp':      # match awareness: self-play values + final margins
               cmd = ['self/lab/match/selfplay_values.py', c[0], 'shard.out', str(n), env['SEED_BASE']]
+          elif s['mode'] == 'outcomesp':    # ROADMAP D step 2: outcome-head labels (gzip)
+              env['OUT_GZ'] = '1'
+              cmd = ['self/lab/match/outcome_selfplay.py', c[0], 'shard.out', str(n), env['SEED_BASE']]
           elif s['mode'] == 'matchplay':    # whole matches in node: match-aware (A) vs plain (B)
               cmd = ['node', 'self/lab/match/match_play.js', 'self/' + env.get('MATCH_MODEL', 'match_model_sum7.json'),
                      'shard.out', str(n), env['SEED_BASE'], env.get('MATCH_MODE', 'games'),

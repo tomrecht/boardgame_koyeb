@@ -19,7 +19,9 @@ async function loadNet(layout) {
         layout ? 'endgame_table_' + layout + '.json' : 'endgame_table.json'), 'utf8'));
     const opts = { features: meta.features, afterstate: !!meta.afterstate, table,
                    scales: meta.input_scales || null };
-    const session = await ort.InferenceSession.create(path.join(ROOT, meta.onnx));
+    // ORT_THREADS=1 for one process per core (default: ORT's own choice)
+    const so = process.env.ORT_THREADS ? { intraOpNumThreads: +process.env.ORT_THREADS, interOpNumThreads: 1 } : {};
+    const session = await ort.InferenceSession.create(path.join(ROOT, meta.onnx), so);
     async function score(snaps, player) {
         const encoded = snaps.map(s => enc.encode(sd, s, player || s.current_player, opts));
         const out = await session.run(Infer.collate(ort, encoded));
