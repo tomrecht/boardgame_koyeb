@@ -81,21 +81,12 @@ So, for any "work through the night / while I sleep" task:
   4. Checkpoint durably every step (commit, update CLAUDE.md/memory) so progress
      survives an interruption and is visible on waking.
 
-## BEFORE ANY NEW TRAINING RUN: BRING THE DRAW RULE OVER FROM MAIN (owner, 2026-12-03)
+## DRAW RULE ON THE TRAINING BRANCH: DONE (2026-12-18, ROADMAP D step 0)
 
-Main's draw rule is now **6** no-save rounds (a TRIAL since 2026-12-03 -- owner is playing it and may
-settle on 6 or 8; check game.js `NO_SAVE_TURNS_FOR_DRAW`); `train-features-v2` still plays 10.
-**Before launching any run after `distill_sum7_e3`** (e3 runs to the end under 10; not changed
-mid-run so its labels stay consistent, and nothing was pushed to that branch while its driver commits there):
-  1. `game.py`: `NO_SAVE_TURNS_FOR_DRAW` = main's value (self-play, labels, arenas, playout requests, CI replays).
-  2. `features_v2.py` AND main's `features_v2.js`: the input scale `NO_SAVE_TURNS_FOR_DRAW` 10 -> main's value,
-     together, and only for a net trained from then on (a net trained on /10 must keep /10; the
-     sidecar should say which, or ship the JS change with that net). Regenerate `dump_v2_fixture.py`;
-     CI's features_v2_test fails if the two disagree.
-  3. Copy this checklist into train-features-v2's CLAUDE.md and delete it here once done.
-The ROUND COUNT needs no change there: the training branch already counts as main does now (see Current state).
-Why not a dedicated run: the agent decides a draw call by search (engine's drawCallable vs value 0),
-which is already right at the new value; the net only misjudges how near a draw is in long stalled midgames.
+train-features-v2's `game.py` plays 6 no-save rounds, as main does. The net's no-save INPUT scale
+is still /10 (every net so far was trained on it); the first net trained under the 6-round rule
+should use /6, carried per net (checkpoint + sidecar, main's features_v2.js reading it with default
+10, dump_v2_fixture regenerated) -- see train-features-v2's CLAUDE.md and ROADMAP D step 2.
 
 ## sum7 NET = exact2 cand_1, SHIPPED 2026-11-24 (owner: "yes"; cloud session)
 
