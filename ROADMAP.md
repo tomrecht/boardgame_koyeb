@@ -155,13 +155,16 @@ a frozen-trunk spread head was no better (near-equal moves' spreads differed by
 0.017 pts). The untried route was a spread target trained into the whole net.
 `match.js` (equity tables for both formats, ties included) is kept from it.
 
-**Stopgap rule (session branch claude/laughing-fermi-96l549, not shipped):**
+**Stopgap rule (on main since 2026-12-18, ON PROBATION; CLAUDE.md has it):**
 games mode, last game only. If a drawn game wins the mover the match, call it at
 once; if it loses it, never call one, never leave the opponent able to, and in
 the last 3 rounds before they could, bank if any pair does, else keep the pairs
 with the best chance to bank next turn. Race mode: no change (a draw there scores
 nothing and never decides the match). CLAUDE.md "MATCH AWARENESS, BASIC" has the
 details and the stub-net check.
+
+**Draw rule changed first (2026-12-18, on probation):** a draw needs a sealed piece at 6
+rounds, or 15 rounds regardless. Steps 1-2 use this rule (train-features-v2's game.py has it).
 
 **Both match formats throughout.** N games by total score: a game can be the last,
 a draw there can decide the match, earlier draws use up a game (good for the

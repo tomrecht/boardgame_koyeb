@@ -12,6 +12,10 @@ CACHE_MAX = int(os.environ.get('BOARD_CACHE_MAX', '150000'))
 # After this many two-player turns with no save (once both players are in
 # midgame), either player may call a draw. Easily tunable.
 NO_SAVE_TURNS_FOR_DRAW = 6
+# The draw needs a SEAL at that point (owner, 2026-12-18, on probation): some
+# unsaved piece on the board that enemy walls cut off from every goal it can be
+# saved from. Without one, a draw is callable only after this many rounds.
+NO_SAVE_TURNS_FOR_DRAW_ANY = 15
 
 class Die:
     def __init__(self, board):
@@ -131,7 +135,23 @@ class Board:
                 self._half_turns_since_round = 0
                 self.no_save_turns += 1
         self._last_total_saved = current_saved
-        self.draw_callable = self.no_save_turns >= NO_SAVE_TURNS_FOR_DRAW
+        self.draw_callable = self.draw_allowed()
+
+    def piece_sealed(self, piece):
+        """An unsaved piece on the board (home tile included) that enemy walls
+        cut off from every goal it can be saved from (any goal for a blank, its
+        own for a numbered piece). Twin: engine.js pieceSealed, game.js."""
+        if piece.tile is None or piece.can_be_saved():
+            return False
+        return self.shortest_route_to_goal(piece) == float('inf')
+
+    def any_sealed(self):
+        self._distance_cache.clear(); self._blocked_key_cache.clear()
+        return any(self.piece_sealed(p) for p in self.pieces)
+
+    def draw_allowed(self):
+        n = self.no_save_turns
+        return n >= NO_SAVE_TURNS_FOR_DRAW_ANY or (n >= NO_SAVE_TURNS_FOR_DRAW and self.any_sealed())
 
     def __repr__(self):
         board_repr = "White unentered: " + str(self.white_unentered) + "\n"
@@ -285,7 +305,7 @@ class Board:
         if 'noSaveTurns' in game_state_details:
             self.no_save_turns = int(game_state_details.get('noSaveTurns', 0))
             self.draw_callable = bool(game_state_details.get(
-                'drawCallable', self.no_save_turns >= NO_SAVE_TURNS_FOR_DRAW))
+                'drawCallable', self.draw_allowed()))
             self._half_turns_since_round = 0
         # keep the saved-count snapshot consistent with the rebuilt board
         self._last_total_saved = self.total_saved()

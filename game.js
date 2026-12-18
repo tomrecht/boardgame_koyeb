@@ -126,7 +126,10 @@ const TOTAL_PIECES = 12;
 // No-save draw rule: once both players are in midgame, if this many full
 // rounds (a round = white turn + black turn) pass with no save by either
 // player, either player may call a draw. Easily changed. Must match game.py.
+// Since 2026-12-18 (owner, on probation) the draw also needs a SEALED piece at
+// that moment (see Game.pieceSealed); without one it takes NO_SAVE_TURNS_FOR_DRAW_ANY.
 const NO_SAVE_TURNS_FOR_DRAW = 6;
+const NO_SAVE_TURNS_FOR_DRAW_ANY = 15;
 
 const DIE_1_POSITION= 400;   // (still used to place the undo/end-turn arrows)
 const DIE_2_POSITION = 500;
@@ -5453,7 +5456,7 @@ function showInstructions() {
         ['Saving', 'The six coloured wedges on the rim are goals, numbered 1–6. To save a piece, get it onto a goal and roll that goal’s number to lift it off the board. A numbered piece can only be saved from its own goal; a blank piece from any goal. (You can start saving once all your pieces are on the board.)'],
         ['Endgame', 'When every piece you have left is saved or sitting on a goal it can be saved from, you’re in the endgame: blank pieces can now be saved with a roll <i>higher</i> than their goal’s number, as long as you have nothing waiting on a higher-numbered goal.'],
         ['A couple of special moves', '• Break a wall: past the opening and with no captured pieces, ' + dbl + ' (or drag from the picker) one piece of an enemy stack to save it for them — it costs both your dice and hands the opponent a piece, but thins the wall: a wall of two becomes a lone piece.<br>• Last piece: if you start a turn with a single piece left and it’s a numbered one sitting on its goal, it becomes blank (savable by any roll of that goal number or higher).'],
-        ['Stalemate', 'If 6 full rounds pass with nobody saving a piece, either player may call a draw. Any save resets the counter.'],
+        ['Stalemate', 'A piece is <b>sealed</b> when enemy walls block every route to a goal it can be saved from: any goal for a blank, its own goal for a numbered piece. If 6 full rounds pass with nobody saving a piece and some piece is sealed, either player may call a draw. After 15 rounds with no save, either player may call one whatever the position. Any save resets the count, including breaking a wall.'],
         ['Matches', 'A match is several games, and it is won on <b>total score</b> — the sum of your winning margins — not on games won. Two formats: a set number of games (highest total score at the end wins), or a race to a target score. Starters alternate; if the scores finish level the match goes to whoever won more games, and if that is level too it is extended by a pair of games. The score line under the board tracks the match.'],
         ['Controls', phone
             ? 'Tap a piece, then tap where it should go — or just drag it there. Drag onto its goal, or double-tap, to save. The ↶ arrow undoes one die at a time; ↷ ends your turn. On a crowded tile the <b>+N</b> badge opens a picker (drag a piece straight out of it). Theme, difficulty and options live under the ⚙ settings, and <b>New Match</b> starts a multi-game match.'
@@ -6161,7 +6164,7 @@ function _applySavedGame(g, S) {
     }
     if (S.starter) _lastGameStarter = S.starter;
     g.noSaveTurns = S.noSave.n || 0; g.lastTotalSaved = S.noSave.last || 0; g._halfTurnsSinceRound = S.noSave.half || 0;
-    g.drawCallable = g.noSaveTurns >= NO_SAVE_TURNS_FOR_DRAW;
+    g.drawCallable = g.drawAllowed();
     updateNoSaveDisplay();
     // The new scene opened a recorder entry with fresh racks; swap in the
     // resumed game's own, keeping its id. Recording is per browser, so only when on.
@@ -6446,7 +6449,7 @@ document.addEventListener('keydown', function (e) {
         game.noSaveTurns = Math.max(0, (game.noSaveTurns || 0) + delta);
         game._halfTurnsSinceRound = 0;
         game.lastTotalSaved = game.totalSaved();
-        game.drawCallable = game.noSaveTurns >= NO_SAVE_TURNS_FOR_DRAW;
+        game.drawCallable = game.drawAllowed();
         updateNoSaveDisplay();
         console.log('[SETUP] no-save rounds ->', game.noSaveTurns, 'callable:', game.drawCallable);
     } else if (e.key === 'g' || e.key === 'G') {
@@ -6788,7 +6791,8 @@ function updateNoSaveDisplay() {
     }
 
     scene.impasseText
-        .setText(`Rounds with no save: ${game.noSaveTurns}`)
+        .setText(`Rounds with no save: ${game.noSaveTurns}`
+                 + (game.noSaveTurns >= NO_SAVE_TURNS_FOR_DRAW && !game.drawCallable ? ' (no seal)' : ''))
         .setVisible(true);
 
     // Offer the button on a human player's turn when callable.
@@ -10052,7 +10056,41 @@ switchTurn() {
             }
         }
         this.lastTotalSaved = current;
-        this.drawCallable = this.noSaveTurns >= NO_SAVE_TURNS_FOR_DRAW;
+        this.drawCallable = this.drawAllowed();
+    }
+
+    // The draw rule (owner, 2026-12-18, on probation): 6 rounds with no save
+    // AND a sealed piece on the board, or 15 rounds regardless. Twins:
+    // game.py draw_allowed / piece_sealed, engine.js drawAllowed / pieceSealed.
+    drawAllowed() {
+        const n = this.noSaveTurns || 0;
+        return n >= NO_SAVE_TURNS_FOR_DRAW_ANY || (n >= NO_SAVE_TURNS_FOR_DRAW && this.anySealed());
+    }
+    anySealed() { return this.pieces.some(p => this.pieceSealed(p)); }
+    // An unsaved piece on the board (home tile included) that enemy walls cut
+    // off from every goal it can be saved from: any goal for a blank, its own
+    // for a numbered piece. Walls are judged for the PIECE's owner, not by turn.
+    pieceSealed(piece) {
+        const start = piece.currentTile;
+        if (!start || piece.rack === this.whiteSavedRack || piece.rack === this.blackSavedRack) return false;
+        const blank = piece.number > 6;
+        const fits = (t) => t.type === 'save' && (blank || t.number === piece.number);
+        if (fits(start)) return false;
+        const walled = (t) => t.type === 'field'
+            && t.pieces.filter(q => q.player !== piece.player).length > 1;
+        const seen = new Set([start]);
+        const queue = [start];
+        while (queue.length) {
+            const t = queue.shift();
+            for (const n of t.neighbors) {
+                if (seen.has(n)) continue;
+                seen.add(n);
+                if (fits(n)) return false;
+                if (n.type === 'nogo' || n.type === 'home' || walled(n)) continue;
+                queue.push(n);
+            }
+        }
+        return true;
     }
 
     checkMidgame() {

@@ -31,6 +31,9 @@ const ENGINE_NUM_PIECES = 12;
 // leaving `Engine` undefined and the local agent unreachable with no error the
 // page could see. Nothing reads this value; it is kept as documentation.
 const ENGINE_NO_SAVE_TURNS_FOR_DRAW = 6;
+// Without a sealed piece a draw is callable only after this many (game.py's
+// NO_SAVE_TURNS_FOR_DRAW_ANY; owner, 2026-12-18, on probation).
+const ENGINE_NO_SAVE_TURNS_FOR_DRAW_ANY = 15;
 
 class Engine {
     constructor(staticData) {
@@ -469,7 +472,34 @@ class Engine {
             }
         }
         this.lastTotalSaved = cur;
-        this.drawCallable = (this.noSaveTurns || 0) >= ENGINE_NO_SAVE_TURNS_FOR_DRAW;
+        this.drawCallable = this.drawAllowed(this.noSaveTurns || 0);
+    }
+
+    /* game.py draw_allowed / piece_sealed: a draw needs n >= 6 rounds AND a
+       sealed piece -- unsaved, on the board, and cut off by enemy walls from
+       every goal it can be saved from -- or n >= 15 rounds regardless. */
+    drawAllowed(n) {
+        return n >= ENGINE_NO_SAVE_TURNS_FOR_DRAW_ANY
+            || (n >= ENGINE_NO_SAVE_TURNS_FOR_DRAW && this.anySealed());
+    }
+    anySealed() { return this.pieces.some(p => this.pieceSealed(p)); }
+    pieceSealed(p) {
+        if (p.rack === 'saved' || p.tile < 0 || this.canBeSaved(p)) return false;
+        const g = this.graph, blank = p.number > 6;
+        const seen = new Uint8Array(g.n); seen[p.tile] = 1;
+        const queue = [p.tile];
+        while (queue.length) {
+            const t = queue.shift();
+            for (const nb of g.neighbors[t]) {
+                if (seen[nb]) continue;
+                seen[nb] = 1;
+                const ty = g.types[nb];
+                if (ty === 'save' && (blank || g.numbers[nb] === p.number)) return false;
+                if (ty === 'nogo' || ty === 'home' || this.isBlocked(nb, p.player)) continue;
+                queue.push(nb);
+            }
+        }
+        return true;
     }
 
     /* The no-save count the opponent would see at the start of its turn if
@@ -483,7 +513,10 @@ class Engine {
                 && (this.halfTurns || 0) + 1 >= 2) n += 1;
         return n;
     }
-    drawCallableAfterTurn() { return this.noSaveCountAfterTurn() >= ENGINE_NO_SAVE_TURNS_FOR_DRAW; }
+    drawCallableAfterTurn() {
+        const n = this.noSaveCountAfterTurn();
+        return n >= 0 && this.drawAllowed(n);
+    }
 
     applyLastPieceRule() {
         for (const player of ['white', 'black']) {
@@ -588,7 +621,7 @@ const moveCmp = (a, b) => {
 // classic scripts share one global lexical scope, so a bare top-level const of
 // a name another file also uses is a silent SyntaxError.
 (function () {
-    const api = { Engine, moveKey, moveCmp, ENGINE_NO_SAVE_TURNS_FOR_DRAW };
+    const api = { Engine, moveKey, moveCmp, ENGINE_NO_SAVE_TURNS_FOR_DRAW, ENGINE_NO_SAVE_TURNS_FOR_DRAW_ANY };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else Object.assign(typeof window !== 'undefined' ? window : self, api);
 })();
