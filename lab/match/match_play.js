@@ -10,8 +10,7 @@
  * draw ends the game; BOTH sides get the app's draw stake (game.js
  * matchDrawStake: last game of an N-games match); AWARE=head scores A's ranked
  * pairs by the outcome head (NET_ONNX = a two-output file) and the match table,
- * leaving the plain pick unless another is better by more than HEAD_THRESH
- * (match-win probability, default 0.01); AWARE=margin is round 1's model;
+ * by lab/match/head_layer.js (value-anchored); AWARE=margin is round 1's model;
  * AWARE=none plays A plain too (a control). */
 const fs = require('fs');
 const path = require('path');
@@ -26,7 +25,7 @@ const model = JSON.parse(fs.readFileSync(modelPath, 'utf8'));
 const N = +nStr, BASE = +baseStr, TARGET = +targetStr;
 const MAX_TURNS = 300;
 const AWARE = process.env.AWARE || 'margin';
-const THRESH = +(process.env.HEAD_THRESH || 0.01);
+const { headRank } = require('./head_rank.js');
 
 function drawStake(m, color) {       // game.js matchDrawStake
     if (!m || m.mode !== 'games' || m.over || m.gamesPlayed !== m.target - 1) return 0;
@@ -73,29 +72,12 @@ async function choosePair(net, e, matchState, aware) {
 async function headPair(net, e, matchState, player, base, plain) {
     const ranked = await A.selectMovePair(e, W, e.getValidMoves(), player, Object.assign({}, base, { returnScores: true }));
     if (!Array.isArray(ranked) || ranked.length < 2 || !ranked[0].pair) return { pair: plain };
-    const key = (p) => JSON.stringify(A.dedupeSavePair(p));
-    const snaps = [], idx = [];
-    ranked.forEach((r, i) => {
-        if (r.score === Infinity || A.isDraw(r.pair[0])) return;
-        const root = e.moves.length;
-        for (const m of r.pair) if (!A.isPass(m) && !A.isDraw(m)) e.applyMove(m, false);
-        snaps.push(e.snapshot()); idx.push(i);
-        while (e.moves.length > root) e.undoLastMove();
-    });
-    const P = snaps.length ? await net.outcome(snaps, player) : [];
     const eq = M.equityTable(matchState, player, model);
-    const E = ranked.map(r => r.score === Infinity ? 1 : A.isDraw(r.pair[0]) ? eq.get(0) : null);
-    idx.forEach((i, j) => {
-        let v = P[j][25] * eq.get(0);
-        for (let k = 0; k < 25; k++) if (k !== 12) v += P[j][k] * eq.get(k - 12);
-        E[i] = v / (1 - P[j][12]);
-    });
-    const pi = ranked.findIndex(r => key(r.pair) === key(plain));
-    let bi = 0;
-    E.forEach((v, i) => { if (v > E[bi]) bi = i; });
-    if (pi >= 0 && !(E[bi] > E[pi] + THRESH)) return { pair: plain };
-    const pair = A.dedupeSavePair(ranked[bi].pair);
-    return { pair, changed: key(pair) !== key(plain) };
+    const eqFn = (m) => eq.get(Math.max(-12, Math.min(12, m)));
+    const r = await headRank(net, e, ranked, player, eqFn, plain);
+    if (r < 0) return { pair: plain };
+    const pair = A.dedupeSavePair(ranked[r].pair);
+    return { pair, changed: JSON.stringify(pair) !== JSON.stringify(A.dedupeSavePair(plain)) };
 }
 
 async function playGame(net, sd, R, starter, matchState, awareColor, stats) {

@@ -21,12 +21,11 @@ function rng(seed) {
         return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 const STAKE = { plain: -0, rule: -1, head: -1 };
-const THRESH = +(process.env.HEAD_THRESH || 0.01);
 const { W } = require('./eg_net.js');
+const { headRank } = require('./match/head_rank.js');
 
 /* Arm 'head' (NET_ONNX = a two-output file): today's rule, then among the
-   ranked pairs the one with the highest P(win) by the outcome head, if it beats
-   the rule's own pick by more than THRESH. Behind in the match's last game, a
+   ranked pairs the best by lab/match/head_layer.js (value-anchored head). Behind in the match's last game, a
    win is all that counts (a draw or any loss loses the match). */
 async function headChoose(net, e, plain) {
     const player = e.currentPlayer;
@@ -34,22 +33,8 @@ async function headChoose(net, e, plain) {
         difficulty: 1.0, snapshot: (eng) => eng.snapshot(), returnScores: true, drawStake: -1,
         score: async (snaps) => net.score(snaps, player) });
     if (!Array.isArray(ranked) || ranked.length < 2 || !ranked[0].pair) return plain;
-    const key = (p) => JSON.stringify(A.dedupeSavePair(p));
-    const snaps = [], idx = [], E = ranked.map(r => r.score === Infinity ? 1 : null);
-    ranked.forEach((r, i) => {
-        if (E[i] !== null || r.pair.some(A.isDraw)) return;
-        const root = e.moves.length;
-        for (const m of r.pair) if (!A.isPass(m)) e.applyMove(m, false);
-        snaps.push(e.snapshot()); idx.push(i);
-        while (e.moves.length > root) e.undoLastMove();
-    });
-    const P = snaps.length ? await net.outcome(snaps, player) : [];
-    idx.forEach((i, j) => { let w = 0; for (let k = 13; k < 25; k++) w += P[j][k]; E[i] = w; });
-    const pi = ranked.findIndex(r => key(r.pair) === key(plain));
-    let bi = -1;
-    E.forEach((v, i) => { if (v !== null && (bi < 0 || v > E[bi])) bi = i; });
-    if (bi < 0 || (pi >= 0 && E[pi] !== null && !(E[bi] > E[pi] + THRESH))) return plain;
-    return A.dedupeSavePair(ranked[bi].pair);
+    const r = await headRank(net, e, ranked, player, (m) => m > 0 ? 1 : 0, plain);
+    return r < 0 ? plain : A.dedupeSavePair(ranked[r].pair);
 }
 
 (async () => {
