@@ -207,6 +207,56 @@ it, by 12 is no better).
 5. **Ship.** ONNX with two outputs; the sidecar says so and infer.js reads the
    second output only then (older nets fall back to the rule); stage on `testing`.
 
+### Progress (overnight 2026-12-18, session branch `claude/laughing-fermi-96l549`; nothing on main)
+
+**Design change: 26 classes, and a game ENDS when a draw becomes callable.** A
+fortress played on with nobody calling often never ends, so "the margin if play
+goes on" does not exist there; and the match is zero-sum, so whenever a draw is
+callable one side prefers it and calls it. So the head predicts one of 26
+outcomes: final margin -12..+12 (no draw), or "a draw becomes callable" -- exactly
+what the match layer needs (draw entry = the match table's value of a drawn game).
+
+**Step 1 done.** Test set: 216 sealed turn starts with 2-5 no-save rounds from
+owner's sum7 games (179 games; private, scratchpad only -- never committed or
+sent to GitHub). Each played out 4x per side with that side BEHIND in the
+match's last game (a draw loses it; the opponent, stake +1, calls one at once),
+common dice per arm (`lab/fort_play.js`). 3,456 playouts:
+
+        arm      win    draw   loss
+        plain   42.3%  13.9%  43.8%     (behind side match-unaware)
+        rule    45.7%   0.5%  53.8%     (today's stopgap, stake -1)
+
+Rule - plain: draws -13.4 pts, **wins +3.4 (95% CI +1.2..+5.6, clustered by
+position)**. Draws at n0 = 2/3/4/5 rounds: plain 7.5/11.1/28.6/51.0%, rule
+0.0/0.2/2.2/3.1%. Most avoided draws become losses, not wins: the stopgap stops
+the draw but does not find the way out.
+
+**Step 2 done (frozen trunk).** Labels: `lab/match/outcome_selfplay.py` (GitHub
+run 50248862364): 3,000 self-play games with the shipped sum7 net (app config),
+each stall (seal + 1-5 rounds) branched 4x with fresh dice plus 1 FORCED-BREAK
+branch (the first 2 turns play the best pair that leaves fewer pieces sealed) --
+17,270 games, 650,403 afterstates, 4.8% ending in a callable draw (21% of
+stalls). The trunk output is stored per record, so the head fits in minutes
+(`outcome_head.py`, 64-unit MLP, split by game family, 127k held out):
+
+        26-class NLL           head 1.771     class prior 2.105
+        P(draw) Brier          head 0.0347    lookup (rounds, seal) 0.0401
+          in stalls            head 0.105     lookup 0.142
+        margin | no draw NLL   head 1.719     net value as Gaussian 1.834
+
+It beats the lookup baseline clearly. Its mean margin correlates with the result
+about as well as the value does (0.568 vs 0.579): the gain is in the shape and the
+draw chance, not the mean. Exported with the net as one two-output ONNX
+(`export_head.py`; value output bit-identical in node): `lab/match/two_head1.onnx`
+(lab only, the app does not load it).
+
+**Steps 3-4 running.** `fort_play.js` arm `head` (rule + pick the pair with the
+highest head P(win) when it beats the rule's pick by > 0.01); whole matches
+(`match_play.js AWARE=head`, A = rule + head layer vs B = rule only, both
+formats, 2,000 matches each, GitHub runs 50269481364 games-6 / 50269500315
+race-21). `match_play.js` now runs the draw rule (round 1's harness never let
+a draw happen).
+
 ### Why these choices
 
 - **An outcome head, not match-score inputs.** The value, and so all normal play,
