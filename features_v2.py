@@ -49,7 +49,13 @@ HAS_THREATS = ('AB', 'AB2')              # per-piece threats + roll opportunitie
 HAS_NUMBERED_SAVEABLE = ('A2', 'AB2')
 
 MAX_DIST = 14.0
-NO_SAVE_TURNS_FOR_DRAW = 10
+# The no-save counter's INPUT scale (count / scale, capped). Not the draw rule
+# (game.py's NO_SAVE_TURNS_FOR_DRAW, 6 since 2026-12-18). Every net so far was
+# trained on /10 under the 10-round rule, so 1.0 meant "a draw is callable".
+# The first net trained under the 6-round rule should use /6 (same meaning),
+# carried per net in the checkpoint and the sidecar (ROADMAP D, step 2); until
+# then /10, which main's features_v2.js also uses.
+NO_SAVE_INPUT_SCALE = 10
 # Expected turns to bank a LONE piece from a goal (CLAUDE.md, domain facts):
 # a blank by goal 1-6, a numbered piece on its own goal (exact match needed).
 BLANK_BANK = {1: 1.000, 2: 1.029, 3: 1.125, 4: 1.303, 5: 1.462, 6: 1.644}
@@ -200,7 +206,7 @@ def global_extras(board, current_player):
     them = side_summary(board, opp)
     opp_saveable = sum(1 for p in board.pieces if p.player == opp and p.can_be_saved())
     return [
-        min(board.no_save_turns, NO_SAVE_TURNS_FOR_DRAW) / NO_SAVE_TURNS_FOR_DRAW,
+        min(board.no_save_turns, NO_SAVE_INPUT_SCALE) / NO_SAVE_INPUT_SCALE,
         opp_saveable / 12.0,
         me[0] / 12.0, me[1] / 12.0, me[2] / 12.0,
         them[0] / 12.0, them[1] / 12.0, them[2] / 12.0,

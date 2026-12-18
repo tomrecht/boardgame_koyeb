@@ -12,7 +12,9 @@ NUM_PIECES = 12
 CACHE_MAX = int(os.environ.get('BOARD_CACHE_MAX', '150000'))
 # After this many two-player turns with no save (once both players are in
 # midgame), either player may call a draw. Easily tunable.
-NO_SAVE_TURNS_FOR_DRAW = 10
+# 6 since 2026-12-18, matching the game (main's game.js, a trial since 2026-12-03).
+# The net's no-save INPUT scale is separate and stays /10 (features_v2.py).
+NO_SAVE_TURNS_FOR_DRAW = 6
 
 class Die:
     def __init__(self, board):

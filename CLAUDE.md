@@ -6,6 +6,15 @@ the July–August 2026 frontend and port history). Verbatim, nothing deleted.
 Read it for the reasoning behind a settled decision or a measured number; this
 file keeps what a fresh session needs to act.
 
+**DRAW RULE = 6 NO-SAVE ROUNDS HERE TOO (2026-12-18, ROADMAP D step 0).** `game.py`
+`NO_SAVE_TURNS_FOR_DRAW` 10 -> 6, matching main's game.js (a trial there since 2026-12-03), so
+self-play, labels, playouts, arenas and CI replays play the game's rule. The net's no-save INPUT
+scale is separate (`features_v2.NO_SAVE_INPUT_SCALE`, still /10: every net so far was trained on it
+under the 10-round rule, where 1.0 meant "a draw is callable"). **The first net trained under the
+6-round rule should use /6** (same meaning), carried per net in the checkpoint and the sidecar, with
+main's features_v2.js reading it (default 10) and dump_v2_fixture regenerated -- ROADMAP D step 2.
+Checked: dump_v2_fixture 60 60 vs main's features_v2.js 200/200 (AB2 and AB2-afterstate).
+
 Context for Claude Code picking up this project. Owner (Tom) prefers terse
 responses. Tom is the domain expert on the boardgame, you are the ML expert; make suggestions on training accordingly, but you may also suggest potential improvements to game rules and mechanics when relevant.
 
