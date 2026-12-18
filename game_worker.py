@@ -24,16 +24,17 @@ import random, time, os, math
 import torch
 import multiprocessing as mp
 
-from game import NO_SAVE_TURNS_FOR_DRAW, NO_SAVE_TURNS_FOR_DRAW_ANY
+from game import NO_SAVE_TURNS_FOR_DRAW
 
 MAX_TURNS   = 200
 # Loose backstop only. The no-save draw rule fires at NO_SAVE_TURNS_FOR_DRAW
 # ROUNDS (= 2x player-turns) once both sides are in midgame, so it will
 # essentially always trigger before this player-turn counter does. Kept above
 # that effective threshold so it only catches games where the draw gate never
-# arms. Since the seal rule (2026-12-18) a draw without a seal waits for the
-# 15-round backstop, so the cap sits above THAT.
-STUCK_LIMIT = 2 * NO_SAVE_TURNS_FOR_DRAW_ANY + 10
+# arms. Since the stalemate-clock rule (2026-12-18) a draw needs a side fully
+# sealed and has NO backstop, so stand-offs without a seal end here (40 no-save
+# player-turns = 20 rounds; owner's games never passed 10 rounds).
+STUCK_LIMIT = 40
 
 
 _OPP_CACHE = {}   # per-worker: checkpoint path -> GNNAgent (league opponents)
@@ -73,6 +74,7 @@ def serialize_board(board):
         # 2026-10-08 while real at play time).
         'noSaveTurns': board.no_save_turns,
         'drawCallable': board.draw_callable,
+        'sealStart': board.seal_start,
     }
 
 

@@ -6,9 +6,11 @@ the July–August 2026 frontend and port history). Verbatim, nothing deleted.
 Read it for the reasoning behind a settled decision or a measured number; this
 file keeps what a fresh session needs to act.
 
-**SEAL DRAW RULE (owner, 2026-12-18, ON PROBATION, same as main):** a draw is callable at 6
-no-save rounds only while some piece is sealed (`Board.draw_allowed` / `piece_sealed`), or at 15
-rounds regardless (`NO_SAVE_TURNS_FOR_DRAW_ANY`).
+**STALEMATE-CLOCK DRAW RULE (owner, 2026-12-18, ON PROBATION, same as main):** a clock starts
+when ALL of one side's remaining pieces are sealed (`Board.side_sealed`, rack empty); only a save
+stops it; a draw is callable after 6 rounds on it (`seal_start`, `draw_allowed`). No fallback: a
+stand-off without a seal ends at game_worker's STUCK_LIMIT (40 no-save player-turns). See main's
+CLAUDE.md for why.
 **DRAW RULE = 6 NO-SAVE ROUNDS HERE TOO (2026-12-18, ROADMAP D step 0).** `game.py`
 `NO_SAVE_TURNS_FOR_DRAW` 10 -> 6, matching main's game.js (a trial there since 2026-12-03), so
 self-play, labels, playouts, arenas and CI replays play the game's rule. The net's no-save INPUT
