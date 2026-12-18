@@ -157,7 +157,40 @@
         return best;
     }
 
-    const api = { equityTable, marginDist, chooseByEquity, raceValue, gamesValue, MATCH_MAXM: MAXM };
+    /* What a drawn game is worth to me, in points (owner, 2026-12-18): the
+       expected margin v at which playing on gives the same chance of winning
+       the match as a draw. -12 = a draw is as bad as anything (last game,
+       behind), +12 = as good as anything. The final margin given v is taken as
+       a normal of the spread self-play shows at that phase (marginDist at v=0;
+       the fitted table itself is thin at large |v|, so not monotone there).
+       eq from equityTable; phase = total unsaved pieces now. */
+    function drawEquivalent(eq, model, phase) {
+        const d0 = marginDist(model, 0, phase);
+        let s2 = 0;
+        for (let k = 0; k < d0.length; k++) s2 += d0[k] * (k - MAXM) * (k - MAXM);
+        const sd = Math.max(1, Math.sqrt(s2));
+        const f = (v) => {
+            let e = 0, w = 0;
+            for (let m = -MAXM; m <= MAXM; m++) {
+                if (m === 0) continue;                 // a game played on has a winner
+                const q = Math.exp(-0.5 * ((m - v) / sd) ** 2);
+                e += q * eq.get(m); w += q;
+            }
+            return e / w;
+        };
+        const target = eq.get(0);
+        if (f(-MAXM) >= target) return -MAXM;
+        if (f(MAXM) <= target) return MAXM;
+        let lo = -MAXM, hi = MAXM;
+        for (let it = 0; it < 40; it++) {
+            const mid = (lo + hi) / 2;
+            if (f(mid) < target) lo = mid; else hi = mid;
+        }
+        return (lo + hi) / 2;
+    }
+
+    const api = { equityTable, marginDist, chooseByEquity, drawEquivalent, raceValue, gamesValue, MATCH_MAXM: MAXM };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    else if (typeof window !== 'undefined') window.QMatch = api;
     else Object.assign(typeof window !== 'undefined' ? window : self, { Match: api });
 })();

@@ -73,6 +73,8 @@ PORT = [
     'engine.js',
     'heuristic.js',
     'agent.js',
+    'match.js',
+    'match_model_sum7.json',
     'encoder_static.json',
     'heuristic_weights.json',
 ]
