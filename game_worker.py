@@ -24,15 +24,16 @@ import random, time, os, math
 import torch
 import multiprocessing as mp
 
-from game import NO_SAVE_TURNS_FOR_DRAW
+from game import NO_SAVE_TURNS_FOR_DRAW, NO_SAVE_TURNS_FOR_DRAW_ANY
 
 MAX_TURNS   = 200
 # Loose backstop only. The no-save draw rule fires at NO_SAVE_TURNS_FOR_DRAW
 # ROUNDS (= 2x player-turns) once both sides are in midgame, so it will
 # essentially always trigger before this player-turn counter does. Kept above
 # that effective threshold so it only catches games where the draw gate never
-# arms.
-STUCK_LIMIT = 2 * NO_SAVE_TURNS_FOR_DRAW + 10
+# arms. Since the seal rule (2026-12-18) a draw without a seal waits for the
+# 15-round backstop, so the cap sits above THAT.
+STUCK_LIMIT = 2 * NO_SAVE_TURNS_FOR_DRAW_ANY + 10
 
 
 _OPP_CACHE = {}   # per-worker: checkpoint path -> GNNAgent (league opponents)
