@@ -25,12 +25,17 @@ const STAKE = { plain: -0, rule: -1 };
 (async () => {
     const rows = fs.readFileSync(inp, 'utf8').trim().split('\n').map(JSON.parse);
     const net = await loadNet('sum7');
+    const done = new Set();                 // resume: (pos, side, rep, arm) already written
+    if (fs.existsSync(outp)) for (const l of fs.readFileSync(outp, 'utf8').split('\n')) {
+        try { const x = JSON.parse(l); done.add([x.pos, x.behind, x.k, x.arm].join(':')); } catch (e) { /* partial line */ }
+    }
     const out = fs.createWriteStream(outp, { flags: 'a' });
     let job = 0;
     for (let i = 0; i < rows.length; i++) for (const behind of ['white', 'black']) for (let k = 0; k < reps; k++) {
         if (job++ % nShards !== shard) continue;
         const r = rows[i];
         for (const arm of arms) {
+            if (done.has([i, behind, k, arm].join(':'))) continue;
             const rand = rng(Number.parseInt(r.game.slice(0, 8), 16) + 7919 * k + (behind === 'white' ? 0 : 104729));
             const e = engineFrom(net.sd, r.state);
             e.dice.forEach(d => { d.value = 1 + Math.floor(rand() * 6); d.used = false; });
