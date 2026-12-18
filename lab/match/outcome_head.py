@@ -20,11 +20,12 @@ def _open(p):
 
 
 def embed(net, data, out):
-    import torch
+    import base64, numpy as np, torch
     from game import Board
     from agent_gnn import GNNAgent
     ag = GNNAgent(weights_path=net)
-    model = ag.model if hasattr(ag.model, 'readout') else None
+    model = getattr(ag.model, 'model', None)
+    model = model if hasattr(model, 'readout') else None
     if model is None:
         from network import model_from_state
         model = model_from_state(torch.load(net, map_location='cpu'))
@@ -38,12 +39,15 @@ def embed(net, data, out):
         for r in g['recs']:
             if r['m'] is None and not r['dc']:
                 continue                      # turn cap: no label
-            b = Board()
-            b.update_state(r['x'])
-            p = 'white' if r['p'] == 'w' else 'black'
-            with torch.no_grad():
-                model(ag._encode_after(b, p))
-            X.append(grab['x'].reshape(-1).float())
+            if r.get('e'):                    # stored by outcome_selfplay.py
+                X.append(torch.from_numpy(np.frombuffer(base64.b64decode(r['e']), dtype=np.float16).astype(np.float32)))
+            else:
+                b = Board()
+                b.update_state(r['x'])
+                p = 'white' if r['p'] == 'w' else 'black'
+                with torch.no_grad():
+                    model(ag._encode_after(b, p))
+                X.append(grab['x'].reshape(-1).float())
             Y.append(25 if r['dc'] else int(r['m']) + 12)
             META.append([fam, r['n'], int(r['sl']), r['v'], int(r['dc']), 0 if r['m'] is None else r['m']])
             n += 1

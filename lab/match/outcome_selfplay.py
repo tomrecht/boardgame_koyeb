@@ -40,7 +40,23 @@ def _agent():
         _AG = GNNAgent(weights_path=NET, use_prefilter=True, prefilter_top_k=40,
                        prefilter_min_k=5, first_move_prefilter=12)
         _AG.endgame_lookahead = True
+        # the readout's INPUT (the frozen trunk's output) is kept per record, so
+        # the head is fitted without re-encoding a million positions
+        ro = getattr(getattr(_AG.model, 'model', _AG.model), 'readout', None)
+        if ro is not None:
+            ro.register_forward_hook(lambda mod, i, o: _GRAB.__setitem__('x', i[0].detach()))
     return _AG
+
+
+_GRAB = {}
+
+
+def _emb():
+    import base64, numpy as np
+    x = _GRAB.get('x')
+    if x is None:
+        return None
+    return base64.b64encode(x.reshape(-1).numpy().astype(np.float16).tobytes()).decode()
 
 
 def _n_sealed(b):
@@ -92,10 +108,13 @@ def _run(b, seed, may_branch, force_break=0):
             if m != (0, 0, 0):
                 b.apply_move(m, switch_turn=False)
         w2, s2 = b.check_game_over()
-        v = float((1 if w2 == p else -1) * s2) if w2 else \
-            float(ag.model(ag._encode_after(b, p))) * NUM_PIECES
+        _GRAB.clear()
+        v = float(ag.model(ag._encode_after(b, p))) * NUM_PIECES
+        e = _emb()
+        if w2:
+            v = float((1 if w2 == p else -1) * s2)
         recs.append({'p': p[0], 'v': round(v, 3), 'n': b.no_save_turns,
-                     'sl': bool(b.any_sealed()), 'x': serialize_board(b)})
+                     'sl': bool(b.any_sealed()), 'e': e, 'x': serialize_board(b)})
         b.switch_turn()
     w, s = b.check_game_over()
     if callable_at:
