@@ -33,6 +33,9 @@ const ENGINE_NUM_PIECES = 12;
 // (owner, 2026-12-18, on probation): the clock starts when ALL of one side's
 // remaining pieces are sealed, and only a save stops it.
 const ENGINE_NO_SAVE_TURNS_FOR_DRAW = 6;
+// Fallback (owner, 2026-12-19): a draw is also callable after this many
+// no-save rounds, sealed or not. Twins: game.js NO_SAVE_FALLBACK_ROUNDS, game.py.
+const ENGINE_NO_SAVE_FALLBACK_ROUNDS = 12;
 
 class Engine {
     constructor(staticData) {
@@ -476,8 +479,9 @@ class Engine {
         if (cur > this.lastTotalSaved) this.sealStart = -1;
         this.lastTotalSaved = cur;
         if (this.sealStart < 0 && this.sideSealed()) this.sealStart = this.noSaveTurns || 0;
-        this.drawCallable = this.sealStart >= 0
-            && (this.noSaveTurns || 0) - this.sealStart >= ENGINE_NO_SAVE_TURNS_FOR_DRAW;
+        const n = this.noSaveTurns || 0;
+        this.drawCallable = (this.sealStart >= 0 && n - this.sealStart >= ENGINE_NO_SAVE_TURNS_FOR_DRAW)
+            || n >= ENGINE_NO_SAVE_FALLBACK_ROUNDS;
     }
 
     /* game.py side_sealed / piece_sealed: the stalemate clock starts when ALL of
@@ -522,13 +526,17 @@ class Engine {
                 && (this.halfTurns || 0) + 1 >= 2) n += 1;
         return n;
     }
-    /* Rounds on the stalemate clock the opponent would see at the start of its
-       turn if the turn ended now (-1: not running, or a save this turn). */
+    /* Rounds towards a draw the opponent would see at the start of its turn if
+       the turn ended now, on the stalemate clock's scale (a draw at
+       ENGINE_NO_SAVE_TURNS_FOR_DRAW): the clock, or the no-save count shifted
+       so the 12-round fallback lands on the same threshold, whichever is
+       further on. < 0: neither close (or a save this turn). */
     clockAfterTurn() {
         const n = this.noSaveCountAfterTurn();
         if (n < 0) return -1;
         const s = this.sealStart >= 0 ? this.sealStart : (this.sideSealed() ? n : -1);
-        return s < 0 ? -1 : n - s;
+        const fb = n - (ENGINE_NO_SAVE_FALLBACK_ROUNDS - ENGINE_NO_SAVE_TURNS_FOR_DRAW);
+        return Math.max(s < 0 ? -1 : n - s, fb < 0 ? -1 : fb);
     }
     drawCallableAfterTurn() {
         return this.clockAfterTurn() >= ENGINE_NO_SAVE_TURNS_FOR_DRAW;

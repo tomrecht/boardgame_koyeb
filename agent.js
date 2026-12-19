@@ -1037,7 +1037,7 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
     // draw (they call when it suits them); and if a draw is DRAW_PRESS_PTS
     // below the best pair, work towards a save in the last DRAW_WINDOW rounds
     // as the hard rule does.
-    if (softDraw && engine.sealStart >= 0) {
+    if (softDraw) {
         const T = _AG.ENGINE_NO_SAVE_TURNS_FOR_DRAW;
         if (engine.clockAfterTurn() >= T - DRAW_WINDOW) {
             const press = Math.max(...finalScores) - drawScore >= DRAW_PRESS_PTS / 12 * SCORE_SCALE;
