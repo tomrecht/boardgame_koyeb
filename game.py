@@ -15,9 +15,12 @@ CACHE_MAX = int(os.environ.get('BOARD_CACHE_MAX', '150000'))
 # 6 since 2026-12-18, matching the game (main's game.js, a trial since 2026-12-03).
 # The net's no-save INPUT scale is separate and stays /10 (features_v2.py).
 NO_SAVE_TURNS_FOR_DRAW = 6
+# Fallback (owner, 2026-12-19): a draw is also callable after this many rounds
+# with no save, sealed or not. Twins: main's game.js / engine.js / game.py.
+NO_SAVE_FALLBACK_ROUNDS = 12
 # Since 2026-12-18 (owner, on probation) the rounds count on a STALEMATE CLOCK:
 # it starts when ALL of one side's remaining pieces are sealed (side_sealed) and
-# only a save stops it. No draw without one.
+# only a save stops it; NO_SAVE_FALLBACK_ROUNDS above is the backstop.
 
 class Die:
     def __init__(self, board):
@@ -168,7 +171,8 @@ class Board:
         return False
 
     def draw_allowed(self):
-        return self.seal_start >= 0 and self.no_save_turns - self.seal_start >= NO_SAVE_TURNS_FOR_DRAW
+        return ((self.seal_start >= 0 and self.no_save_turns - self.seal_start >= NO_SAVE_TURNS_FOR_DRAW)
+                or self.no_save_turns >= NO_SAVE_FALLBACK_ROUNDS)
 
     def __repr__(self):
         board_repr = "White unentered: " + str(self.white_unentered) + "\n"
