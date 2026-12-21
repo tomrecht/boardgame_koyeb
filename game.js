@@ -10108,6 +10108,10 @@ switchTurn() {
             || n >= NO_SAVE_FALLBACK_ROUNDS;
     }
     anySealed() {
+        // Only once both racks are empty (2026-12-21): a seal in the opening
+        // would otherwise start a clock that sits at 0 and then tracks the
+        // plain no-save count all midgame.
+        if (!this.bothInMidgame()) return false;
         return this.pieces.some(p => this.pieceSealed(p));
     }
     // An unsaved piece on the board (home tile included) that enemy walls cut

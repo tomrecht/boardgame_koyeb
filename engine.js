@@ -489,6 +489,8 @@ class Engine {
        the board, and cut off by enemy walls from every goal it can be saved
        from. A draw is callable after 6 rounds on the clock; only a save stops it. */
     anySealed() {
+        // Only once both racks are empty (2026-12-21; game.py any_sealed).
+        if (this.racks.white_unentered.length || this.racks.black_unentered.length) return false;
         return this.pieces.some(p => this.pieceSealed(p));
     }
     pieceSealed(p) {

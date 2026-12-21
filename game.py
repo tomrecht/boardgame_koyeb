@@ -154,7 +154,11 @@ class Board:
         return self.shortest_route_to_goal(piece) == float('inf')
 
     def any_sealed(self):
-        """Any piece sealed: starts the stalemate clock. Twins: engine.js anySealed, game.js."""
+        """Any piece sealed, once both racks are empty (2026-12-21: an opening seal
+        would start a clock that then tracks the plain no-save count): starts the
+        stalemate clock. Twins: engine.js anySealed, game.js."""
+        if not self.both_in_midgame():
+            return False
         self._distance_cache.clear(); self._blocked_key_cache.clear()
         return any(self.piece_sealed(p) for p in self.pieces)
 
