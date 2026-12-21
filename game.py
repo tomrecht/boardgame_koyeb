@@ -13,7 +13,8 @@ CACHE_MAX = int(os.environ.get('BOARD_CACHE_MAX', '150000'))
 # midgame), either player may call a draw. Easily tunable.
 NO_SAVE_TURNS_FOR_DRAW = 6
 # Since 2026-12-18 (owner, on probation) the rounds count on a STALEMATE CLOCK:
-# it starts when ALL of one side's remaining pieces are sealed (side_sealed) and
+# it starts when ANY unsaved piece is sealed (any_sealed; owner, 2026-12-21, was
+# all of a side's pieces) and
 # only a save stops it.
 # Fallback (owner, 2026-12-19): a draw is also callable after this many rounds
 # with no save, sealed or not -- else a sealed side keeps one spare piece
@@ -140,7 +141,7 @@ class Board:
                 self._half_turns_since_round = 0
                 self.no_save_turns += 1
         self._last_total_saved = current_saved
-        if self.seal_start < 0 and self.side_sealed():
+        if self.seal_start < 0 and self.any_sealed():
             self.seal_start = self.no_save_turns
         self.draw_callable = self.draw_allowed()
 
@@ -153,20 +154,9 @@ class Board:
         return self.shortest_route_to_goal(piece) == float('inf')
 
     def any_sealed(self):
+        """Any piece sealed: starts the stalemate clock. Twins: engine.js anySealed, game.js."""
         self._distance_cache.clear(); self._blocked_key_cache.clear()
         return any(self.piece_sealed(p) for p in self.pieces)
-
-    def side_sealed(self):
-        """ALL of one side's remaining pieces sealed (its rack empty): starts the
-        stalemate clock. Twins: engine.js sideSealed, game.js."""
-        self._distance_cache.clear(); self._blocked_key_cache.clear()
-        for side in ('white', 'black'):
-            if self.white_unentered if side == 'white' else self.black_unentered:
-                continue
-            own = [p for p in self.pieces if p.player == side and p.tile is not None]
-            if own and all(self.piece_sealed(p) for p in own):
-                return True
-        return False
 
     def draw_allowed(self):
         return ((self.seal_start >= 0 and self.no_save_turns - self.seal_start >= NO_SAVE_TURNS_FOR_DRAW)
@@ -325,7 +315,7 @@ class Board:
             self.no_save_turns = int(game_state_details.get('noSaveTurns', 0))
             ss = game_state_details.get('sealStart')
             self.seal_start = -1 if ss is None else int(ss)
-            if self.seal_start < 0 and 'sealStart' not in game_state_details and self.side_sealed():
+            if self.seal_start < 0 and 'sealStart' not in game_state_details and self.any_sealed():
                 self.seal_start = self.no_save_turns     # unknown: count from now
             self.draw_callable = bool(game_state_details.get(
                 'drawCallable', self.draw_allowed()))

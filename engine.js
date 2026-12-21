@@ -30,8 +30,8 @@ const ENGINE_NUM_PIECES = 12;
 // file into the game page (step 7) redeclared it and killed engine.js outright,
 // leaving `Engine` undefined and the local agent unreachable with no error the
 // page could see. Rounds on the STALEMATE CLOCK before a draw is callable
-// (owner, 2026-12-18, on probation): the clock starts when ALL of one side's
-// remaining pieces are sealed, and only a save stops it.
+// (owner, 2026-12-18, on probation): the clock starts when ANY unsaved piece
+// is sealed (2026-12-21; was all of a side's), and only a save stops it.
 const ENGINE_NO_SAVE_TURNS_FOR_DRAW = 6;
 // Fallback (owner, 2026-12-19): a draw is also callable after this many
 // no-save rounds, sealed or not. Twins: game.js NO_SAVE_FALLBACK_ROUNDS, game.py.
@@ -478,23 +478,18 @@ class Engine {
         }
         if (cur > this.lastTotalSaved) this.sealStart = -1;
         this.lastTotalSaved = cur;
-        if (this.sealStart < 0 && this.sideSealed()) this.sealStart = this.noSaveTurns || 0;
+        if (this.sealStart < 0 && this.anySealed()) this.sealStart = this.noSaveTurns || 0;
         const n = this.noSaveTurns || 0;
         this.drawCallable = (this.sealStart >= 0 && n - this.sealStart >= ENGINE_NO_SAVE_TURNS_FOR_DRAW)
             || n >= ENGINE_NO_SAVE_FALLBACK_ROUNDS;
     }
 
-    /* game.py side_sealed / piece_sealed: the stalemate clock starts when ALL of
-       one side's remaining pieces (rack empty) are sealed -- each unsaved, on
+    /* game.py any_sealed / piece_sealed: the stalemate clock starts when ANY
+       piece is sealed (owner, 2026-12-21; was all of a side's) -- unsaved, on
        the board, and cut off by enemy walls from every goal it can be saved
        from. A draw is callable after 6 rounds on the clock; only a save stops it. */
-    sideSealed() {
-        for (const side of ['white', 'black']) {
-            if (this.racks[side + '_unentered'].length) continue;
-            const own = this.pieces.filter(p => p.player === side && p.rack !== 'saved');
-            if (own.length && own.every(p => this.pieceSealed(p))) return true;
-        }
-        return false;
+    anySealed() {
+        return this.pieces.some(p => this.pieceSealed(p));
     }
     pieceSealed(p) {
         if (p.rack === 'saved' || p.tile < 0 || this.canBeSaved(p)) return false;
@@ -534,7 +529,7 @@ class Engine {
     clockAfterTurn() {
         const n = this.noSaveCountAfterTurn();
         if (n < 0) return -1;
-        const s = this.sealStart >= 0 ? this.sealStart : (this.sideSealed() ? n : -1);
+        const s = this.sealStart >= 0 ? this.sealStart : (this.anySealed() ? n : -1);
         const fb = n - (ENGINE_NO_SAVE_FALLBACK_ROUNDS - ENGINE_NO_SAVE_TURNS_FOR_DRAW);
         return Math.max(s < 0 ? -1 : n - s, fb < 0 ? -1 : fb);
     }
