@@ -32,6 +32,7 @@ REPO = os.environ.get('GAMES_REPO', 'tomrecht/quahuru-games')
 QUICK_K = int(os.environ.get('QUICK_K', '10'))      # quick-look candidates given the 21-roll check
 DEEP_K = int(os.environ.get('DEEP_K', '4'))         # of those, played out (besides the owner's move)
 ROUND = int(os.environ.get('ROUND', '64'))          # playouts per move per round
+MIN_PLAYOUTS = int(os.environ.get('MIN_PLAYOUTS', '128'))   # at least this many for the owner's move and the best other (owner, 2026-12-22)
 MAX_PLAYOUTS = int(os.environ.get('MAX_PLAYOUTS', '256'))
 N_WORKERS = int(os.environ.get('N_WORKERS', str(os.cpu_count() or 4)))
 
@@ -70,13 +71,25 @@ def _board(state, mover=None):
     return b
 
 
+def after(r, arm):
+    """The position once arm's move has been played, before the dice pass."""
+    import ast
+    if arm['pair'] is None:
+        return _board(r['end'], r['mover'])
+    b = _board(r['start'], r['mover'])
+    for m in ast.literal_eval(arm['pair']):
+        if m not in ((0, 0, 0), (1, 1, 1)):
+            b.apply_move(m, switch_turn=False)
+    return b
+
+
 def _one_thread():
     import torch
     torch.set_num_threads(1)
 
 
 def _arm_job(a):
-    """One playout of one arm. a = (model, state, mover, pair_repr|None, key)."""
+    """One playout of one arm: (margin, trace). a = (model, state, mover, pair_repr|None, key)."""
     import ast
     import quiz_playout as QP
     model, state, mover, pair, key = a
@@ -86,7 +99,7 @@ def _arm_job(a):
         for m in ast.literal_eval(pair):
             if m not in ((0, 0, 0), (1, 1, 1)):
                 b.apply_move(m, switch_turn=False)
-    return QP._playout(ag, b, mover, key)
+    return QP._playout(ag, b, mover, key, trace=True)
 
 
 def _paired(a, b):
@@ -104,7 +117,8 @@ def solve(r, model):
        move are the candidates (the quick look alone is too noisy to pick them);
     3. playouts in rounds of ROUND (playout i = the same dice for every move);
        after each round a move clearly worse than the leader is dropped, until
-       one move is left beside the owner's and the two are told apart, or
+       one move is left beside the owner's and the two are told apart (not before
+       both have MIN_PLAYOUTS), or
        every move has MAX_PLAYOUTS;
     4. verdict: the owner's move vs the best other move, paired difference."""
     import numpy as np
@@ -135,7 +149,7 @@ def solve(r, model):
              'name': RG.pair_str(rep[k]) if legal else '(your move)',
              'pair': repr(rep[k]) if legal else None,
              'quick': round(quick[k], 3) if legal else None,
-             'deep': round(deep[k], 3) if k in deep else None, 'margins': [], 'live': True}
+             'deep': round(deep[k], 3) if k in deep else None, 'margins': [], 'traces': [], 'live': True}
         a['moves'] = QBuild.moves(b, a['pair']) if legal else []
         arms.append(a)
     yours = arms[-1]
@@ -153,18 +167,23 @@ def solve(r, model):
                 jobs += [(model, state, mover, pair, '%s:%d' % (r['id'], i)) for i in range(done, done + ROUND)]
             out = pool.map(_arm_job, jobs, chunksize=1)
             for j, a in enumerate(live):
-                a['margins'] += out[j * ROUND:(j + 1) * ROUND]
+                got = out[j * ROUND:(j + 1) * ROUND]
+                a['margins'] += [m for m, _ in got]
+                a['traces'] += [t for _, t in got]
             done += ROUND
             lead = max(live, key=lambda a: np.mean(a['margins']))
+            # Short of MIN_PLAYOUTS the leading rival stays in, however far behind.
+            keep = max((a for a in live if not a['yours']), key=lambda a: np.mean(a['margins']), default=None) \
+                if done < MIN_PLAYOUTS else None
             for a in live:
-                if a is not lead and not a['yours']:
+                if a is not lead and a is not keep and not a['yours']:
                     d, ci = _paired(a, lead)
                     if d + ci < 0:
                         a['live'] = False
             rivals = [a for a in arms if a['live'] and not a['yours']]
             if not rivals:
                 break
-            if len(rivals) == 1:          # one rival left: stop once it vs yours is decided
+            if len(rivals) == 1 and done >= MIN_PLAYOUTS:          # one rival left: stop once it vs yours is decided
                 d, ci = _paired(rivals[0], yours)
                 if abs(d) > ci:
                     break
@@ -179,7 +198,8 @@ def solve(r, model):
 
     # The best other move = the leader among the others still in play at the end.
     others = [a for a in arms if not a['yours']]
-    best = max([a for a in others if a['live']] or others, key=lambda a: a['mean']) if others else None
+    most = max((a['n'] for a in others), default=0)      # all dropped: the best of those played longest
+    best = max([a for a in others if a['live']] or [a for a in others if a['n'] == most], key=lambda a: a['mean']) if others else None
     if best is None:
         verdict = {'kind': 'only', 'text': 'Your move was the only one.'}
     elif best['vs_yours'] - best['vs_ci'] > 0:
@@ -198,9 +218,23 @@ def solve(r, model):
     for a in sorted(others, key=lambda a: -a['mean']):
         if a not in shown and a['n'] == top['n'] and _paired(a, top)[0] + _paired(a, top)[1] >= 0 and len(shown) < 4:
             shown.append(a)
+    import playout_why
+    why = playout_why.summarise(best['traces'], yours['traces'], verdict['kind']) if best else None
+    if why:
+        import solo_race
+        why['solo'], why['direct'], why['race'], why['replies'], why['alone'], why['gained'] = {}, {}, {}, {}, {}, {}
+        for k, a in (('yours', yours), ('other', best)):
+            c = after(r, a)
+            why['direct'][k] = playout_why.direct(c, mover)
+            why['race'][k] = playout_why.race(c, mover)
+            why['gained'][k] = playout_why.progress(c, mover) - playout_why.progress(b, mover)
+            why['alone'][k] = playout_why.alone(c, mover, r['id'])
+            why['replies'][k] = playout_why.reply_split(ag, after(r, a), mover)
+            why['solo'][k] = {'us': solo_race.side_turns(c, mover),
+                              'op': solo_race.side_turns(c, 'black' if mover == 'white' else 'white')}
     for a in arms:
         a['shown'] = a in shown
-        a.pop('live')
+        a.pop('live'), a.pop('traces')
     import board_png
     for a in shown:
         # one GIF per shown move: the pieces slide along their routes (owner, 2026-11-30)
@@ -214,7 +248,7 @@ def solve(r, model):
     import goal_layout
     return {'id': r['id'], 'mover': mover, 'notation': RG.notation(b), 'n_moves': len(quick),
             'layout': goal_layout.NAME or 'today', 'net': os.path.basename(model),
-            'arms': arms, 'verdict': verdict, 'sec': round(time.time() - t0),
+            'arms': arms, 'verdict': verdict, 'why': why, 'sec': round(time.time() - t0),
             # the start position alone, shown before the moves (owner, 2026-11-30)
             'start_png': board_png.render(b, [])}
 
@@ -242,6 +276,44 @@ def say(name):
     return ', '.join(out)
 
 
+def split_gap(res):
+    """Where the gap between the owner's move and the best other comes from: winning more often, or the size of
+    the losses and wins (owner, 2026-12-22). Returns (parts summing to the gap, line of text), or None."""
+    import numpy as np
+    kind = res['verdict']['kind']
+    best = max((a for a in res['arms'] if not a['yours'] and a.get('shown')), key=lambda a: a['mean'], default=None)
+    if best is None or kind not in ('worse', 'best'):
+        return None
+    y = next(a for a in res['arms'] if a['yours'])
+    n = min(len(y['margins']), len(best['margins']))
+    st = []
+    for a in (y, best):
+        m = np.array(a['margins'][:n], float)
+        w, l = m[m > 0], -m[m < 0]
+        st.append((len(w) / n, len(l) / n, w.mean() if len(w) else 0.0, l.mean() if len(l) else 0.0))
+    good, bad = (st[0], st[1]) if kind == 'best' else (st[1], st[0])
+    mid = [(g + b) / 2 for g, b in zip(good, bad)]
+    dif = [g - b for g, b in zip(good, bad)]
+    parts = {'often': dif[0] * mid[2] - dif[1] * mid[3], 'wins': dif[2] * mid[0], 'losses': -dif[3] * mid[1]}
+    gap = sum(parts.values())
+    if gap <= 0:
+        return None
+    top = max(parts, key=parts.get)
+    who = 'Your move' if kind == 'best' else 'The best move'
+    why = {'often': 'wins more often', 'wins': 'wins by more', 'losses': 'loses by less'}[top]
+    (wy, _, ay, ly), (wo, _, ao, lo) = st
+    other = 'the next best' if kind == 'best' else 'the best move'
+    text = '%s is better %s because it **%s**. You win %.0f%% of games after your move, %.0f%% after %s.' % (
+        who, 'mostly' if parts[top] >= 0.6 * gap else 'partly', why, 100 * wy, 100 * wo, other)
+    if ly and lo:
+        text += ' When you lose, it is by %.2f pieces on average, against %.2f.' % (ly, lo)
+    if ay and ao:
+        text += ' When you win, by %.2f against %.2f.' % (ay, ao)
+    text += ' Of the %.2f points: %+.2f from how often you win, %+.2f from the size of losses, %+.2f from the size of wins.' % (
+        gap, parts['often'], parts['losses'], parts['wins'])
+    return parts, text
+
+
 def report(res, img=lambda k: pic('ID', k)):
     """Markdown report: the verdict, then the GIF and stills of the SHOWN moves
     (owner's and the best other; more only when about as close). img(k) is the
@@ -249,7 +321,12 @@ def report(res, img=lambda k: pic('ID', k)):
     the move played on the board)."""
     arms = sorted([(k, a) for k, a in enumerate(res['arms']) if a.get('shown', True)], key=lambda ka: -ka[1]['mean'])
     n_all = len(res['arms'])
-    lines = [res['verdict']['text'], '',
+    why, tables = [], []
+    if res.get('why'):
+        import playout_why
+        why, tables = playout_why.why_lines(res['why'], res['mover'])
+    sg = split_gap(res)
+    lines = [res['verdict']['text'], ''] + ([sg[1], ''] if sg else []) + why + [
              '%s to move. %d of %d legal results were checked; the best %d by that check and yours were played '
              'to the end of the game by the champion for both sides, playout i throwing the same dice for every move, '
              'clearly worse moves dropped after each round. ± = 95%% range.'
@@ -268,6 +345,7 @@ def report(res, img=lambda k: pic('ID', k)):
     if dropped:
         lines += ['Also played out and clearly behind: ' + '; '.join(
             '%s %+.2f (%d)' % (say(a['name']), a['mean'], a['n']) for a in sorted(dropped, key=lambda a: -a['mean'])), '']
+    lines += tables
     lay = res.get('layout', 'today')
     lines += ['Position: `%s` · %d legal results · %d s%s' % (res['notation'], res['n_moves'], res['sec'],
               '' if lay == 'today' else ' · goal layout **%s**, net `%s`' % (lay, res.get('net', '?')))]

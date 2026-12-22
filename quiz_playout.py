@@ -71,8 +71,18 @@ def _switch(c, key, k):
     c.switch_turn()
 
 
-def _playout(ag, b, us, key):
+def _playout(ag, b, us, key, trace=False):
+    """One game to the end: the margin, or (margin, playout_why trace) with trace=True."""
     c = copy.deepcopy(b)
+    rec = None
+    if trace:
+        from playout_why import Trace
+        rec = Trace(c, us)
+    m = _play(ag, c, us, key, rec)
+    return (m, rec.end(c, m)) if trace else m
+
+
+def _play(ag, c, us, key, rec):
     _switch(c, key, 0)
     for k in range(1, MAX_TURNS):
         w, s = c.check_game_over()
@@ -91,6 +101,10 @@ def _playout(ag, b, us, key):
         for m in pr:
             if m not in ((0, 0, 0), (1, 1, 1)):
                 c.apply_move(m, switch_turn=False)
+                if rec:
+                    rec.move(c)
+        if rec:
+            rec.turn(c)
         _switch(c, key, k)
     return 0
 

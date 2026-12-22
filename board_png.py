@@ -170,6 +170,7 @@ def render(board, moves=(), colour='#2b8a48'):
             my = y0 + uy * 34 + ux * off if from_rack else (y0 + hy) / 2
             _piece(d, mx, my, 25, who, lab, edge=colour)
     _dice(d, board)
+    _racks(d, board)
     img = img.resize((size // SS, size // SS), Image.LANCZOS)
     buf = io.BytesIO()
     img.save(buf, 'PNG', optimize=True)
@@ -213,6 +214,30 @@ def _dice(d, board):
         for px, py in PIPS.get(n, []):
             cx, cy, r = x0 + s / 2 + px * s * 0.27, y + s / 2 + py * s * 0.27, s * 0.085
             d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=pip)
+
+
+def _racks(d, board, hide=None):
+    """Each side's rack (next in first, ringed) and saved pieces, small, in the free corners:
+    Black top right, White bottom left (owner, 2026-12-22). The board keeps its size."""
+    k, r, step, per = SCALE * SS, 17, 38, 6
+    lab = lambda p: str(p.number) if p.number <= 6 else 'x'
+    for side, rack, saved in (('W', board.white_unentered, board.white_saved), ('B', board.black_unentered, board.black_saved)):
+        rows = []
+        for head, ps in (('Rack', [p for p in rack if p is not hide]),
+                         ('Saved', sorted((p for p in saved if p is not hide), key=lambda p: (p.number > 6, p.number)))):
+            rows.append((head if ps else head + ': none', None, 26))
+            rows += [(head, ps[i:i + per], step + (6 if i + per >= len(ps) else 0)) for i in range(0, len(ps), per)]
+        x = X0 + 24 if side == 'W' else X0 + W - 24 - per * step
+        y = Y0 + 24 if side == 'B' else Y0 + W - 20 - sum(h for *_, h in rows)
+        first = True
+        for head, ps, h in rows:
+            if ps is None:
+                d.text(_xy(x, y), head, fill=C['ink'], font=_font(20 * k), anchor='lt')
+            for j, p in enumerate(ps or ()):
+                front = head == 'Rack' and first
+                _piece(d, x + r + j * step, y + r, r, side, lab(p), edge=C['goal'] if front else None)
+                first = first and not front
+            y += h
 
 
 # ---------------------------------------------------------------- animation
@@ -261,6 +286,7 @@ def _scene(board, hide=None, floating=None, colour='#2b8a48'):
         x, y, p = floating
         _piece(d, x, y, 27, *_side_lab(p), edge=colour)
     _dice(d, board)
+    _racks(d, board, hide)
     return img.resize((size // SS, size // SS), Image.LANCZOS)
 
 
