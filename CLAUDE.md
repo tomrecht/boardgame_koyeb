@@ -1092,7 +1092,8 @@ with it in mind.** Assessment and the concrete implications:
   "was my move right, and if not, what was the best move?"** So: quick look at every
   legal move -> 21-roll check on the quick top 10 -> that check's top 4 + his played
   out in rounds of 64 with common dice, clearly worse moves dropped each round, until
-  one rival is left and told apart from his (cap 256). The issue's TITLE and first
+  one rival is left and told apart from his (at least 128 each for his and the best other
+  since 2026-12-22, cap 256). The issue's TITLE and first
   line are the verdict (best / worse by X, best M / too close to call); it shows only
   his move and the best other (more only when about as close): a start-position still
   first, then each shown move as a GIF of the pieces sliding tile by tile along the
@@ -1118,6 +1119,19 @@ with it in mind.** Assessment and the concrete implications:
   carry the layout's numbers. sum7 = `MODEL_sum7` in the workflow (the shipped sum7
   net's release asset; cand_1 since 2026-11-24); B plays cand13. Issue titles start `[sum7]`.
   A new layout net = add its asset + `MODEL_<name>` to the workflow.
+  **REPORTS SAY WHY (owner, 2026-12-22; train-features-v2 5c14d0a, `playout_why.py`).** Every
+  playout is traced (observer only: replayed margins identical, 8 reports x 64 x 2). Sections:
+  (1) the gap split into winning more often / size of losses / size of wins; (2) what his move
+  costs and gains: main loss reason per game, what the move itself captures / seals / walls,
+  next-turn captures, points by leftover piece; (3) right after each move: turns to bank
+  everything left alone (`solo_race.py` exact near the end; else `race_sim.py`, simple play,
+  0.03-0.09 turns behind exact on average over 56 random small positions, unchecked on big
+  ones), five-turn home/bank count, numbers needed, steps to goal with walls, and the 21-roll
+  check split by whether the reply captures; (4) whole-game tables. Pictures show racks + saved
+  in the corners. Owner's rules: a reason must follow from the move, not from the net's own
+  later choices (later captures / seals = tables only); the opponent's loss reasons count only
+  for a piece the move hinders directly; "clear" = paired difference > 2.6 SE. Playouts test
+  the move, not a plan (a held block may be broken by the net next turn).
 
 - **A PIECE'S PHONE TAP TARGET NO LONGER REACHES INTO THE NEXT RING (owner,
   2026-10-21: "sometimes thinks I'm tapping one ring further out").** `_applyHitArea`
