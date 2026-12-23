@@ -1744,6 +1744,17 @@ with it in mind.** Assessment and the concrete implications:
 
 ## Current state
 
+- **TILE NAMES FOR THE OWNER: GOAL.RING (owner, 2026-12-22).** In playout reports and in replies to
+  him, `5.6` = ring 6 on goal 5's spoke (one step from the goal), `G5` the goal; between two spokes
+  `2-5.3` = halfway, `4/1.5` = nearer goal 4 (`playout_requests.tile_names`; 70 unique names on every
+  layout). Position notation, requests, stored games, the quiz and `review_games._where` keep the old
+  `ring.sector` -- the two look alike (old 5.6 = new 2.5 on sum7), so never mix them. He does not use
+  position codes; reports no longer print one (the result JSON has it).
+- **BLOCK-SAVES ARE ALWAYS CHECKED IN PLAYOUT REPORTS (2026-12-22).** The quick look ranked them
+  177th-180th of 180 (quahuru-games#51) where the 21-roll check put two of the three above his move.
+  Every block-save now gets the 21-roll check and the best one is played out. Played out there, 256 each,
+  vs his pass: blank off 2.6 +0.02 +- 0.21, blank off 5.6 -0.18 +- 0.20.
+
 - **LAST-PIECE RULE READ A STALE STAGE IN THE AGENT'S ENGINES (owner, 2026-10-12;
   fixed in engine.js + game.py).** Owner's game 19831a60 t49: black's last two
   pieces 6@G6 + blank@G3, roll 1-3 -> banked the blank, stepped the 6 off to 6.10;

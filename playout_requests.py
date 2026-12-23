@@ -115,14 +115,47 @@ def _block_save(pair):
     return next((m for m in pair if m[1] == 0 and m[2] == 0 and m[0] != 0), None)
 
 
+def tile_names(b):
+    """{(ring, pos): name} for every tile, by goal and ring (owner, 2026-12-22):
+    '5.6' = ring 6 on goal 5's spoke (one step from the goal), 'G5' the goal itself.
+    A tile between two spokes has both goals: '2-5.3' halfway, '4/1.5' nearer goal 4.
+    Shown to the owner only; positions, requests and move codes keep ring.pos."""
+    goals = {t.pos: t.number for t in b.tiles if t.type == 'save'}      # a spoke keeps its goal's pos on every ring
+    spoke = lambda t: goals.get(t.pos)
+    out = {(0, 0): 'H'}
+    for t in b.tiles:
+        if t.type == 'save':
+            out[t.ring, t.pos] = 'G%d' % t.number
+        elif t.type == 'field' and spoke(t):
+            out[t.ring, t.pos] = '%d.%d' % (spoke(t), t.ring)
+        elif t.type == 'field':
+            ends = []
+            for n in t.neighbors:                       # along the ring, both ways, to a spoke
+                if n.ring != t.ring:
+                    continue
+                last, steps = t, 1
+                while not spoke(n):
+                    last, n = n, next(x for x in n.neighbors if x.ring == t.ring and x is not last)
+                    steps += 1
+                ends.append((steps, spoke(n)))
+            (d1, g1), (d2, g2) = sorted(ends)
+            out[t.ring, t.pos] = '%d%s%d.%d' % (g1, '-' if d1 == d2 else '/', g2, t.ring)
+    return out
+
+
 def _name(b, pair):
-    """pair_str, with the wall a block-save opens: 'x>block-save@6.6(0)'."""
-    import review_games as RG
-    s, m = RG.pair_str(pair), _block_save(pair)
-    if m:
+    """The pair as 'x>5.6(3) 2>bank(2)', tiles by tile_names; a block-save names
+    the wall it opens: 'x>block-save@2.6(0)'."""
+    T, out = tile_names(b), []
+    for m in pair:
+        if m in ((0, 0, 0), (1, 1, 1)):
+            out.append('pass' if m == (0, 0, 0) else 'call-a-draw')
+            continue
+        (_, n), dest, roll = m
         t = b.piece_lookup[m[0]].tile
-        s = s.replace('block-save', 'block-save@%d.%d' % (t.ring, t.pos))
-    return s
+        to = 'bank' if dest == 'save' else 'block-save@' + T[t.ring, t.pos] if dest == 0 else T[dest]
+        out.append('%s>%s(%s)' % (n if n <= 6 else 'x', to, roll))
+    return ' '.join(out)
 
 
 def solve(r, model):
@@ -283,13 +316,15 @@ def pic(rid, k):
 
 
 def say(name):
-    """'x>3.2(2) x>G1(5)' -> 'blank → 3.2 (2), blank → G1 (5)'."""
+    """'x>1.3(2) x>G1(5)' -> 'blank → 1.3 (2), blank → G1 (5)'."""
     import re
     out = []
     for h in name.split():
         m = re.match(r'^(\w+)>([^()]+)\((\d+)\)$', h)
         if h == 'pass':
             out.append('no move')
+        elif h == 'call-a-draw':
+            out.append('call a draw')
         elif not m:
             out.append(h)
         else:
@@ -371,7 +406,9 @@ def report(res, img=lambda k: pic('ID', k)):
             '%s %+.2f (%d)' % (say(a['name']), a['mean'], a['n']) for a in sorted(dropped, key=lambda a: -a['mean'])), '']
     lines += tables
     lay = res.get('layout', 'today')
-    lines += ['Position: `%s` · %d legal results · %d s%s' % (res['notation'], res['n_moves'], res['sec'],
+    lines += ['Tiles: 5.6 = ring 6 on the way to goal 5; 2-5.3 = ring 3, halfway between goals 2 and 5; '
+              '4/1.5 = ring 5 between goals 4 and 1, nearer 4.', '',
+              '%d legal results · %d s%s' % (res['n_moves'], res['sec'],
               '' if lay == 'today' else ' · goal layout **%s**, net `%s`' % (lay, res.get('net', '?')))]
     return '\n'.join(lines)
 
