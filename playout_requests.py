@@ -110,11 +110,28 @@ def _paired(a, b):
     return float(d.mean()), (float(1.96 * d.std(ddof=1) / np.sqrt(n)) if n > 1 and d.std() > 0 else 0.0)
 
 
+def _block_save(pair):
+    """The block-save half of a pair, or None."""
+    return next((m for m in pair if m[1] == 0 and m[2] == 0 and m[0] != 0), None)
+
+
+def _name(b, pair):
+    """pair_str, with the wall a block-save opens: 'x>block-save@6.6(0)'."""
+    import review_games as RG
+    s, m = RG.pair_str(pair), _block_save(pair)
+    if m:
+        t = b.piece_lookup[m[0]].tile
+        s = s.replace('block-save', 'block-save@%d.%d' % (t.ring, t.pos))
+    return s
+
+
 def solve(r, model):
     """Was the owner's move right, and if not, which was best (owner, 2026-11-30)?
     1. every legal move, positions deduplicated, scored by the net's quick look;
-    2. the quick top QUICK_K get the 21-roll check; its top DEEP_K + the owner's
-       move are the candidates (the quick look alone is too noisy to pick them);
+    2. the quick top QUICK_K and every block-save get the 21-roll check; its top
+       DEEP_K, the best block-save and the owner's move are the candidates (the
+       quick look alone is too noisy to pick them, and it ranks block-saves far
+       too low: 178th of 180 where the check put one above the owner's move);
     3. playouts in rounds of ROUND (playout i = the same dice for every move);
        after each round a move clearly worse than the leader is dropped, until
        one move is left beside the owner's and the two are told apart (not before
@@ -137,16 +154,22 @@ def solve(r, model):
             quick[k], rep[k] = q, p
     k_own = QB.canon(_board(r['end'], mover))
     deep = {}
-    for k in sorted(quick, key=lambda k: -quick[k])[:QUICK_K] + ([k_own] if k_own in rep else []):
+    blocks = [k for k in rep if _block_save(rep[k])]
+    for k in sorted(quick, key=lambda k: -quick[k])[:QUICK_K] + blocks + ([k_own] if k_own in rep else []):
         if k not in deep:
             deep[k] = ag._deep_value(b, mover, rep[k]) / SCORE_SCALE * NUM_PIECES
-    keys = [k for k in sorted(deep, key=lambda k: -deep[k]) if k != k_own][:DEEP_K] + [k_own]
+    ranked = [k for k in sorted(deep, key=lambda k: -deep[k]) if k != k_own]
+    top_block = next((k for k in ranked if k in blocks), None)
+    keys = ranked[:DEEP_K]
+    if top_block is not None and top_block not in keys:
+        keys.append(top_block)
+    keys.append(k_own)
     import quiz_build as QBuild
     arms = []
     for k in keys:
         legal = k in rep
         a = {'key': k, 'yours': k == k_own, 'legal': legal,
-             'name': RG.pair_str(rep[k]) if legal else '(your move)',
+             'name': _name(b, rep[k]) if legal else '(your move)',
              'pair': repr(rep[k]) if legal else None,
              'quick': round(quick[k], 3) if legal else None,
              'deep': round(deep[k], 3) if k in deep else None, 'margins': [], 'traces': [], 'live': True}
@@ -247,7 +270,7 @@ def solve(r, model):
             a['png'] = board_png.still_gif(board_png.render(b, a['moves'], col), cap, col)
     import goal_layout
     return {'id': r['id'], 'mover': mover, 'notation': RG.notation(b), 'n_moves': len(quick),
-            'layout': goal_layout.NAME or 'today', 'net': os.path.basename(model),
+            'n_checked': len(deep), 'layout': goal_layout.NAME or 'today', 'net': os.path.basename(model),
             'arms': arms, 'verdict': verdict, 'why': why, 'sec': round(time.time() - t0),
             # the start position alone, shown before the moves (owner, 2026-11-30)
             'start_png': board_png.render(b, [])}
@@ -271,7 +294,7 @@ def say(name):
             out.append(h)
         else:
             pc = 'blank' if m.group(1) == 'x' else m.group(1)
-            out.append('block-save' if m.group(2) == '0' else
+            out.append('block-save %s%s' % (pc, m.group(2)[10:].replace('@', ' off ')) if m.group(2).startswith('block-save') else
                        ('bank %s (%s)' % (pc, m.group(3)) if m.group(2) == 'bank' else '%s → %s (%s)' % (pc, m.group(2), m.group(3))))
     return ', '.join(out)
 
@@ -327,10 +350,11 @@ def report(res, img=lambda k: pic('ID', k)):
         why, tables = playout_why.why_lines(res['why'], res['mover'])
     sg = split_gap(res)
     lines = [res['verdict']['text'], ''] + ([sg[1], ''] if sg else []) + why + [
-             '%s to move. %d of %d legal results were checked; the best %d by that check and yours were played '
+             '%s to move. %d of %d legal results were checked (every block-save among them); the best %d by that check%s and yours were played '
              'to the end of the game by the champion for both sides, playout i throwing the same dice for every move, '
              'clearly worse moves dropped after each round. ± = 95%% range.'
-             % (res['mover'].capitalize(), min(QUICK_K, res['n_moves']), res['n_moves'], n_all - 1), '',
+             % (res['mover'].capitalize(), res['n_checked'], res['n_moves'], min(n_all - 1, DEEP_K),
+                ', the best block-save' if n_all - 1 > DEEP_K else ''), '',
              '### Start position', '', '![start position](%s)' % img('start'), '']
     for rank, (k, a) in enumerate(arms, 1):
         tag = ' — **your move**' if a['yours'] else ''
