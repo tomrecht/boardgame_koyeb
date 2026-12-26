@@ -1371,6 +1371,11 @@ with it in mind.** Assessment and the concrete implications:
   on G1, roll 6-4, it walked to G6 and stopped because a field blank could use the
   6 -- a goal-to-goal step that banks nothing. Now it always banks. Measured in the
   page: old code `x@G6`, 6 unused; new code banked, both dice spent.
+  **BLANKS ONLY since 2026-12-25 (owner):** 1 on G6, 6 on 6.4, roll 4-1, it walked
+  the 1 to G1 and banked it though the 1 could take the 6 onto its goal. A numbered
+  piece leaving a wrong goal lands on its own, so stopping there is a real choice.
+  Measured in the page on the logged position (9d2b0aac t31): old banks, new stops
+  with the 1 unused; control with the 6 out of reach still banks.
   **A numbered piece on a WRONG goal is an alternative (owner, 2026-10-23):** 4
   three from G4, 3 on G5, roll 3-4 -> it banked the 4, but the 4 could take the 3
   G5 -> G3 (its own goal). `_dieHasOtherGoalUse` skipped every piece already on a

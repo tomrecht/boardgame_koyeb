@@ -9563,7 +9563,7 @@ class Game {
         // Prefer a goal that leaves the other die no other use, so the gesture
         // banks rather than stopping when it can.
         const target = bankable.find(g => !leftUse(g)) || bankable[0];
-        const fromGoal = piece.currentTile.type === 'save';
+        const blankFromGoal = piece.number > 6 && piece.currentTile.type === 'save';
         if (!this.movePiece(piece, target)) return false;
         // Second half of the same rule (owner, 2026-10-08): if the die left over
         // could ALSO bank another piece, or put one onto a goal it can bank from,
@@ -9573,8 +9573,11 @@ class Game {
         // Not for a piece that STARTED on a goal (owner, 2026-10-23: blank on G1,
         // roll 6-4, it stopped on G6): stopping there is a goal-to-goal step that
         // banks nothing and leaves it on a worse goal, so it always banks.
+        // BLANKS only (owner, 2026-12-25: 1 on G6, roll 4-1, it banked the 1 when
+        // that die could take the 6 onto its goal): a NUMBERED piece stepping off
+        // a wrong goal lands on its own, a real gain, so there it is a choice.
         const left = this.dice.find(d => !d.used);
-        if (opts.uniqueGoal && left && !fromGoal && this._dieHasOtherGoalUse(piece, left)) return 'moved';
+        if (opts.uniqueGoal && left && !blankFromGoal && this._dieHasOtherGoalUse(piece, left)) return 'moved';
         return piece.save();
     }
 
