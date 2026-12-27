@@ -287,6 +287,12 @@ Whenever a new net ships, re-run (cheapest first; GitHub = free):
   session can read results from that job's log when it cannot download artifacts.
   Dispatch with the workflow ref set to that branch until it reaches main.
 
+- **DIFFICULTY LEVELS vs THE HEURISTIC (2026-12-27).** Shipped sum7 net (cand_1), Python agent in
+  the app's search config (hand rules, endgame lookahead), vs `Agent(weights=None)` (tuned
+  weights), sum7, colour-swapped seeds 410M+. Net's side: Easiest 0.60 **20.0% (CI 12-32), margin
+  -1.78 +-0.52, 60 games**; Gentle 0.74 22.6% (11-40), -1.10 +-0.67, 31 games; full strength 80%
+  (55-93), +1.93 +-1.20, 15 games. So the plain heuristic is stronger than Easiest and probably
+  Gentle; Medium and Strong not measured.
 - **Deployed model: `model.onnx` = `distill_cand13.pt` (main 2026-10-26), file
   `model-9121be40.onnx`.** The weekend's continuation of the distillation
   (train-features-v2: distill_run iterations 6-13 from cand_3, 600 games each,
