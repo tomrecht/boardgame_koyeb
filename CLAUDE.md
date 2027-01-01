@@ -6,17 +6,31 @@ the July–August 2026 frontend and port history). Verbatim, nothing deleted.
 Read it for the reasoning behind a settled decision or a measured number; this
 file keeps what a fresh session needs to act.
 
-**STALEMATE-CLOCK DRAW RULE (owner, 2026-12-18, ON PROBATION, same as main):** a clock starts
-when ALL of one side's remaining pieces are sealed (`Board.side_sealed`, rack empty); only a save
-stops it; a draw is callable after 6 rounds on it (`seal_start`, `draw_allowed`). No fallback: a
-stand-off without a seal ends at game_worker's STUCK_LIMIT (40 no-save player-turns). See main's
-CLAUDE.md for why.
+**STALEMATE-CLOCK DRAW RULE (owner, third version 2026-12-21, ON PROBATION, same as main):** a clock starts at a
+turn boundary when ANY unsaved piece of either side is sealed (`Board.any_sealed`, both racks empty);
+only a save stops it; a draw is callable after 6 rounds on it (`seal_start`, `draw_allowed`).
+Fallback: 12 no-save rounds, sealed or not (`NO_SAVE_FALLBACK_ROUNDS`). See main's CLAUDE.md for why.
+**STALEMATE CLOCK: REQUIRED IN ANY NEW RUN (owner, 2027-01-01: "it's part of the rules now").**
+`game.py` here already PLAYS the rule; the net's side is missing (read from the code 2027-01-01):
+- **Input:** `features_v2.py` feeds only the plain no-save count (/10). Add clock rounds / 6 (0 when not
+  running) and a clock-running flag (`seal_start >= 0`; it can be running at 0 rounds), and scale the
+  plain count by /12 (the fallback, where a draw is callable) -- this replaces the older "/6" plan.
+  Carry it per net (new feature set, checkpoint + sidecar) with a JS twin in main's features_v2.js and
+  a regenerated `dump_v2_fixture`.
+- **Coverage:** `train_td.position_tags`' `near_draw` keys on the plain count >= 5; key it on the clock
+  too. Seed some games from sealed positions (main's `lab/fort/sealed_sum7.jsonl`): self-play rarely
+  gets there.
+- **Bug to fix first:** `agent_gnn._enter_opponent_turn_deterministic` / `_restore_turn_state` and
+  `endgame_solve.py` call `update_no_save_counter` but do not save / restore `seal_start`, so a
+  simulated opponent turn can start or clear the real clock (deep search and labels made with it).
+  Found by reading, not reproduced.
+- **Check:** main's `lab/fort/` playouts, new net vs old, besides the normal gate.
 **DRAW RULE = 6 NO-SAVE ROUNDS HERE TOO (2026-12-18, ROADMAP D step 0).** `game.py`
 `NO_SAVE_TURNS_FOR_DRAW` 10 -> 6, matching main's game.js (a trial there since 2026-12-03), so
 self-play, labels, playouts, arenas and CI replays play the game's rule. The net's no-save INPUT
 scale is separate (`features_v2.NO_SAVE_INPUT_SCALE`, still /10: every net so far was trained on it
 under the 10-round rule, where 1.0 meant "a draw is callable"). **The first net trained under the
-6-round rule should use /6** (same meaning), carried per net in the checkpoint and the sidecar, with
+new rule should use /12** (the fallback; the clock gets its own inputs, above), carried per net in the checkpoint and the sidecar, with
 main's features_v2.js reading it (default 10) and dump_v2_fixture regenerated -- ROADMAP D step 2.
 Checked: dump_v2_fixture 60 60 vs main's features_v2.js 200/200 (AB2 and AB2-afterstate).
 
