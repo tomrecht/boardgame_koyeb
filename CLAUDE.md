@@ -525,6 +525,22 @@ all six goals (raw and banded, in GOAL order); global = dice, both stages,
 numbered-saved per side, highest occupied goal per side, my saveable count.
 6 message-passing rounds over tiles + one global node.
 
+**STALEMATE CLOCK: REQUIRED IN ANY NEW RUN (owner, 2027-01-01: "it's part of the rules now").**
+train-features-v2's game.py already PLAYS the rule (`seal_start`, 6 rounds, 12-round fallback); what
+is missing is the net's side, read from its code 2027-01-01:
+- **Input:** features_v2 feeds only the plain no-save count (/10). Add clock rounds / 6 (0 when not
+  running) and a clock-running flag (`seal_start >= 0`; it can be running at 0 rounds), and scale the
+  plain count by /12 (the fallback, where a draw is callable) -- this replaces the older "/6" plan.
+  Carry it per net (new feature set + sidecar) with a JS twin in features_v2.js and a regenerated
+  `dump_v2_fixture`.
+- **Coverage:** `train_td.position_tags`' `near_draw` keys on the plain count >= 5; key it on the clock
+  too. Seed some games from sealed positions (`lab/fort/sealed_sum7.jsonl`): self-play rarely gets there.
+- **Bug to fix first:** `agent_gnn._enter_opponent_turn_deterministic` / `_restore_turn_state` and
+  `endgame_solve.py` call `update_no_save_counter` but do not save / restore `seal_start`, so a
+  simulated opponent turn can start or clear the real clock (deep search and labels made with it).
+  Found by reading, not reproduced.
+- **Check:** `lab/fort/` playouts, new net vs old, besides the normal gate.
+
 **Add:**
 - **No-save counter** (drives the draw rule; the net is blind to it).
 - **Opponent wall flag** per tile (only the mover's walls are flagged now).
