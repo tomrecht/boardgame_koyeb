@@ -475,6 +475,8 @@ synced games replay clean (229 original, 59 sum7). Lookahead fixture 1 of
 
 ## FREE PARALLEL COMPUTE: GitHub Actions (2026-10-23)
 
+**Owner's recorded games may go on GitHub (owner, 2027-01-01)**, so test sets built from them can be committed and run on the runners. Supersedes ROADMAP D's "private, never sent to GitHub" note (branch claude/laughing-fermi-96l549).
+
 The repo is PUBLIC, so GitHub-hosted runners are free with no minute cap: ~20
 concurrent jobs x 4 cores, 6 h per job. **Use them for anything that splits by
 seed** instead of tying up the iMac / work Mac (owner: suggest this kind of
