@@ -390,12 +390,18 @@ const DRAW_P_SLACK = 0.05;
 const DRAW_SURE = 11;
 const DRAW_PRESS_PTS = 2;
 
+const sealedIn = (engine, player) => engine.pieces.some(p => p.player === player && engine.pieceSealed(p));
+
 /* From the position after our pair: the chance (over the 21 rolls) that on
-   our NEXT turn we can bank a piece or block-save, i.e. reset the no-save
-   count. The opponent's move in between is ignored (it cannot touch pieces on
-   goals). Board left as found. */
+   our NEXT turn we can bank a piece, i.e. reset the no-save count. The
+   opponent's move in between is ignored (it cannot touch pieces on goals).
+   A block-save counts only for a side that is itself sealed in: for the side
+   holding the seal it is always on offer, so it made holding the wall look like
+   certain progress (owner's game 8b0b5a36, 2027-01-01: passed into the draw that
+   lost it the match). Board left as found. */
 function pSaveNextTurn(engine, player) {
     let p = 0;
+    const blockCounts = sealedIn(engine, player);
     const s1 = enterNextTurn(engine);
     try {
         const s2 = enterNextTurn(engine);
@@ -403,7 +409,7 @@ function pSaveNextTurn(engine, player) {
             for (const [d1, d2, w] of ROLLS_21) {
                 engine.dice[0].value = d1; engine.dice[0].used = false;
                 engine.dice[1].value = d2; engine.dice[1].used = false;
-                if (bestBanks(engine, player) > 0 || engine.getValidMoves().some(isBlockSave)) p += w;
+                if (bestBanks(engine, player) > 0 || (blockCounts && engine.getValidMoves().some(isBlockSave))) p += w;
             }
         } finally { leaveTurn(engine, s2); }
     } finally { leaveTurn(engine, s1); }
@@ -1011,11 +1017,12 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
         // side's pieces are sealed): press from DRAW_WINDOW rounds before.
         const T = _AG.ENGINE_NO_SAVE_TURNS_FOR_DRAW;
         const press = engine.clockAfterTurn() >= T - DRAW_WINDOW;
+        const blockCounts = sealedIn(engine, player);   // see pSaveNextTurn
         const after = moveKeys.map(pr => {
             const base = engine.moves.length;
             for (const m of pr) if (!isPass(m)) engine.applyMove(m, false);
             const c = engine.clockAfterTurn();
-            const r = { callable: c >= T, reset: engine.noSaveCountAfterTurn() < 0, p: 0 };
+            const r = { callable: c >= T, reset: engine.noSaveCountAfterTurn() < 0 && (blockCounts || !pr.some(isBlockSave)), p: 0 };
             if (press && !r.callable && !r.reset) r.p = pSaveNextTurn(engine, player);
             while (engine.moves.length > base) engine.undoLastMove();
             return r;
@@ -1041,11 +1048,12 @@ async function selectMovePair(engine, W, moves, player, opts = {}) {
         const T = _AG.ENGINE_NO_SAVE_TURNS_FOR_DRAW;
         if (engine.clockAfterTurn() >= T - DRAW_WINDOW) {
             const press = Math.max(...finalScores) - drawScore >= DRAW_PRESS_PTS / 12 * SCORE_SCALE;
+            const blockCounts = sealedIn(engine, player);
             const after = moveKeys.map(pr => {
                 const base = engine.moves.length;
                 for (const m of pr) if (!isPass(m)) engine.applyMove(m, false);
                 const r = { callable: engine.clockAfterTurn() >= T,
-                            reset: engine.noSaveCountAfterTurn() < 0, p: 0 };
+                            reset: engine.noSaveCountAfterTurn() < 0 && (blockCounts || !pr.some(isBlockSave)), p: 0 };
                 if (press && !r.callable && !r.reset) r.p = pSaveNextTurn(engine, player);
                 while (engine.moves.length > base) engine.undoLastMove();
                 return r;
