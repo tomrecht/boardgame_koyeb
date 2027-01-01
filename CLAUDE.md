@@ -6,7 +6,7 @@ the July–August 2026 frontend and port history). Verbatim, nothing deleted.
 Read it for the reasoning behind a settled decision or a measured number; this
 file keeps what a fresh session needs to act.
 
-**STALEMATE-CLOCK DRAW RULE (owner, third version 2026-12-21, ON PROBATION, same as main):** a clock starts at a
+**STALEMATE-CLOCK DRAW RULE (owner, third version 2026-12-21, SETTLED 2027-01-01, same as main):** a clock starts at a
 turn boundary when ANY unsaved piece of either side is sealed (`Board.any_sealed`, both racks empty);
 only a save stops it; a draw is callable after 6 rounds on it (`seal_start`, `draw_allowed`).
 Fallback: 12 no-save rounds, sealed or not (`NO_SAVE_FALLBACK_ROUNDS`). See main's CLAUDE.md for why.
